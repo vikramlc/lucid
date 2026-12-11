@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ site.name }}: AI research explained{% endblock %}
+{% block bodyclass %}home{% endblock %}
+{% block main %}
+{% set lead = articles[0] if articles else None %}
+<section class="band hero">
+  <div class="wrap">
+    {% if lead %}
+    <div class="hero-grid">
+      <a class="lead" href="{{ root }}a/{{ lead.slug }}.html">
+        <div class="cover big" data-seed="{{ lead.slug }}" data-tags="{{ lead.tags|join(',') }}" role="img" aria-label="Generated cover art"></div>
+        <div class="lead-text">
+          <p class="kicker"><span class="dot"></span>Top story · {{ lead.tags|join(' · ') }}</p>
+          <h1>{{ lead.headline }}</h1>
+          <p class="dek">{{ lead.one_liner }}</p>
+          <p class="meta">{{ lead.minutes }} min read · {{ lead.difficulty|capitalize }} · <span class="verdict v-{{ lead.verdict.level }}">{{ lead.verdict_label }}</span>{% if lead.buzz %} · {{ lead.buzz[0] }}{% endif %}</p>
+        </div>
+      </a>
+      <div class="strips">
+        <h2 class="strip-head">Also new</h2>
+        {% for a in articles[1:6] %}
+        <a class="strip" href="{{ root }}a/{{ a.slug }}.html">
+          <span class="strip-tag">{{ a.tags[0] }}{% if a.kind == 'video' %} · Video{% endif %}</span>
+          <span class="strip-title">{{ a.headline }}</span>
+          <span class="strip-meta">{{ a.date|nice_date }} · {{ a.minutes }} min · {{ a.verdict_label }}</span>
+        </a>
+        {% else %}
+        <p class="muted">More stories appear here as the daily crawl finds them.</p>
+        {% endfor %}
+        <a class="strip strip-more" href="{{ root }}radar.html">See what the crawler is tracking right now →</a>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty">
+      <h1>No articles yet</h1>
+      <p>Run <code>python -m pipeline run</code> to crawl today's papers and write the first articles.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="band feed-band" aria-label="All articles">
+  <div class="wrap">
+    <div id="savedbar" class="savedbar" hidden>
+      <p>Showing your saved articles. Saves stay in this browser.</p>
+      <a href="#" id="clearsaved">Show everything</a>
+    </div>
+    <div class="toolbar">
+      <label class="sr" for="q">Search</label>
+      <input id="q" type="search" placeholder="Search ideas, papers, authors…" autocomplete="off">
+      <label class="sr" for="sort">Sort</label>
+      <select id="sort">
+        <option value="date">Newest first</option>
+        <option value="buzz">Most buzz</option>
+        <option value="pub">Paper date</option>
+        <option value="quick">Quickest read</option>
+        <option value="foryou">For you</option>
+      </select>
+    </div>
+    <div class="chips scroll" id="tags" role="group" aria-label="Topics">
+      <button type="button" data-tag="" aria-pressed="true">All topics</button>
+      {% for t, n in tag_counts %}<button type="button" data-tag="{{ t }}" aria-pressed="false">{{ t }} <span>{{ n }}</span></button>{% endfor %}
+    </div>
+    <div class="filters">
+      <div class="seg" id="level" role="group" aria-label="Level">
+        <button type="button" data-v="" aria-pressed="true">Any level</button>
+        <button type="button" data-v="beginner" aria-pressed="false">Beginner</button>
+        <button type="button" data-v="intermediate" aria-pressed="false">Intermediate</button>
+        <button type="button" data-v="advanced" aria-pressed="false">Advanced</button>
+      </div>
+      <div class="seg" id="kind" role="group" aria-label="Type">
+        <button type="button" data-v="" aria-pressed="true">Everything</button>
+        <button type="button" data-v="paper" aria-pressed="false">Papers</button>
+        <button type="button" data-v="video" aria-pressed="false">Videos</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="buildonly"> Has a build guide</label>
+      <label class="toggle"><input type="checkbox" id="unread"> Unread only</label>
+    </div>
+    <p id="status" class="status" aria-live="polite"></p>
+    <div id="feed" class="feed">
+      {# Server-rendered list for search engines and no-JS readers; replaced by the script. #}
+      {% for a in articles %}
+      <p><a href="{{ root }}a/{{ a.slug }}.html">{{ a.headline }}</a> — {{ a.one_liner }} ({{ a.date|nice_date }})</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<script id="data" type="application/json">{{ cards }}</script>
+{% endblock %}

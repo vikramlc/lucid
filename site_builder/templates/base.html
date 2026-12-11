@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ site.name }}{% endblock %}</title>
+<meta name="claude:search" content="Lucid is a reading site that turns new AI research papers and videos into plain-English articles with examples, quizzes and build-it-yourself guides. Readers browse a date-sorted feed, filter by topic and level, save articles and follow a weekly digest. It looks like a crisp newsroom front page in steel grey, black and signal red.">
+<meta name="description" content="{% block desc %}{{ site.tagline }}{% endblock %}">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ self.desc() }}">
+<meta name="theme-color" content="#d5dbe0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16191c" media="(prefers-color-scheme: dark)">
+<link rel="alternate" type="application/rss+xml" title="{{ site.name }}" href="{{ root }}feed.xml">
+<link rel="icon" href="{{ root }}static/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="{{ root }}static/style.css?v={{ build_id }}">
+<link rel="stylesheet" href="{{ root }}static/code.css?v={{ build_id }}">
+</head>
+<body class="{% block bodyclass %}{% endblock %}" {% block bodyattrs %}{% endblock %}>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="top-in">
+    <a class="logo" href="{{ root }}index.html" aria-label="{{ site.name }} home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="6" height="6" fill="currentColor" opacity=".25"/><rect x="9" y="2" width="6" height="6" fill="currentColor" opacity=".6"/><rect x="16" y="2" width="6" height="6" fill="currentColor" opacity=".2"/><rect x="2" y="9" width="6" height="6" fill="currentColor" opacity=".5"/><rect x="9" y="9" width="6" height="6" fill="#e8251a"/><rect x="16" y="9" width="6" height="6" fill="currentColor" opacity=".35"/><rect x="2" y="16" width="6" height="6" fill="currentColor" opacity=".15"/><rect x="9" y="16" width="6" height="6" fill="currentColor" opacity=".45"/><rect x="16" y="16" width="6" height="6" fill="currentColor" opacity=".9"/></svg>
+      <span>{{ site.name }}</span>
+    </a>
+    <nav class="nav scroll" aria-label="Main">
+      <a href="{{ root }}index.html"{% if page == 'index.html' %} aria-current="page"{% endif %}>Latest</a>
+      <a href="{{ root }}weekly.html"{% if page == 'weekly.html' %} aria-current="page"{% endif %}>Weekly</a>
+      <a href="{{ root }}radar.html"{% if page == 'radar.html' %} aria-current="page"{% endif %}>Radar</a>
+      <a href="{{ root }}index.html#saved" data-saved-link>Saved</a>
+      <a href="{{ root }}about.html"{% if page == 'about.html' %} aria-current="page"{% endif %}>How it works</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+<footer class="foot band">
+  <div class="wrap foot-in">
+    <p><strong>{{ site.name }}</strong> — {{ site.tagline }}</p>
+    <p>Articles are written by Claude from the original papers and videos, then published automatically. They can contain mistakes: the source link on every article is the final word.</p>
+    <p class="foot-links"><a href="{{ root }}feed.xml">RSS feed</a> <a href="{{ root }}weekly.html">Weekly digest</a> <a href="{{ root }}about.html">How it works</a></p>
+  </div>
+</footer>
+<script src="{{ root }}static/app.js?v={{ build_id }}"></script>
+</body>
+</html>

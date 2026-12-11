@@ -1,0 +1,340 @@
+{
+  "is_relevant": true,
+  "relevance_note": "Full paper text, including appendices, was available; every number below comes from it. The paper text does not mention a public code release.",
+  "headline": "Many LoRA adapters train up to 5.6x faster when GPUs stop waiting for each other",
+  "one_liner": "If you're fine-tuning lots of customers' LoRA adapters on the same frozen model, your GPUs never needed to march in lockstep, and letting them run free makes the whole service much faster.",
+  "tldr": "When many users fine-tune their own LoRA adapters on one frozen base model, the GPUs don't actually need to synchronize: the shared weights never change and every user's adapter is separate. MintZero lets each GPU read the shared weights straight from its neighbours whenever it likes, sends each small gradient to CPU memory where the optimizer runs, and lets any idle GPU pick up any user's next batch. On one 8-GPU server it matched standard sharded training (FSDP2) for a single job, ran up to 1.90x faster with many concurrent jobs, and up to 5.58x faster when each request had fewer samples than there were GPUs.",
+  "eli12": "Imagine a kitchen with four cooks sharing one giant recipe book. Nobody is allowed to write in the book. Each customer family wants the recipes tweaked a bit their own way, so each family has a small stack of sticky notes with its personal tweaks. In the old system the cooks had to turn every page of the giant book at the same moment, like a choir singing in time. Whenever one cook got a huge order, the other three stood around at every page, waiting.\n\nThis paper points out that because nobody ever changes the big book, and each family's sticky notes are separate, the cooks don't need to stay in step at all. Each cook grabs whatever page they need, when they need it, cooks several families' small orders together, and drops a note saying \"here's what to change\" into that family's tray at the front desk. A helper at the desk updates the sticky notes while the cooks keep cooking. Any free cook can take any family's next order, and a manager hands out the biggest orders first and moves waiting orders from busy cooks to idle ones.",
+  "the_problem": "Cloud fine-tuning services now run many customers' LoRA jobs at the same time on one shared base model. LoRA (Low-Rank Adaptation) freezes the big model and trains only small add-on matrices, well under 1% of the model's memory according to the paper. Once the base model is split across several GPUs, the existing training systems tie those GPUs together in ways that make them wait:\n\n- **Pipeline parallelism** gives each GPU a slice of the layers, like stations on an assembly line. The last station also does the heavy vocabulary projection and loss calculation, so it is always the bottleneck. Requests of different lengths leave gaps (\"bubbles\") that clever scheduling can't remove.\n- **Sharded data parallelism (FSDP)** gives each GPU a slice of every layer's weights. Before each layer, all GPUs swap slices together in a group exchange called an All-Gather. So at every layer, the fast GPUs wait for whichever GPU is stuck on the longest sequence. When a request has fewer samples than there are GPUs, some GPUs have nothing to compute but must still join every swap.\n- **The partial fixes each keep one barrier.** ALTO pins each customer's adapter to one GPU, so a sudden burst from one customer piles up on that GPU while the others sit idle. ODC replaces the per-layer swaps with direct reads but still makes every GPU wait at the end of each optimizer step. In the paper's test with one sample per GPU per step, GPUs spent 56.9%–66.8% of cluster time idle at that barrier. LoRAFusion balances the work using an offline optimisation solver (a MILP), but that needs to know every future request in advance, which a live service never does.",
+  "why_it_matters": "Fine-tuning platforms rent out GPUs by the hour. The paper names OpenAI, Fireworks AI, Alibaba Cloud Model Studio and the authors' own Mind Lab among those increasingly hosting many concurrent LoRA training sessions on shared models. If the same GPUs process more tokens per second, each customer's job finishes sooner and the provider can fit more customers on the same hardware.\n\nThe biggest gains show up in the conditions real LoRA work tends to have: small batches (the paper notes that LoRA tends to converge better with small batches per adapter), very uneven sequence lengths, and customers arriving at unpredictable times. Each customer's training maths stays the same, so nobody trades model quality for the speed-up. The core design rule is also worth stealing for any multi-tenant ML system: if the shared part is frozen and the private parts are independent, you can stop synchronizing.",
+  "key_ideas": [
+    {
+      "title": "Frozen + independent = no need to sync",
+      "explanation": "In multi-LoRA training every customer uses exactly the same base model, and nobody updates it. The only things that change are each customer's small adapter matrices, and those never touch each other. No GPU needs to know what another GPU just did in order to carry on. GPUs normally move in lockstep to keep shared weights consistent, and here no shared weights are being updated.",
+      "analogy": "A library reference book that nobody may write in, plus a personal notebook for each student. The students don't need to coordinate their reading. Each one only has to keep their own notebook in order."
+    },
+    {
+      "title": "Read the shared weights without asking",
+      "explanation": "The frozen base is still split across the GPUs to save memory, so each GPU needs its neighbours' slices for every layer. MintZero skips the group exchange that every GPU must join at once (All-Gather). It puts each slice in \"symmetric\" GPU memory that peers can read directly, and while one layer runs it pulls the next layer's slices in the background with one fused read. The GPU being read from does nothing and isn't interrupted. The weights never change, so nobody can read a half-updated value.",
+      "analogy": "Picture a book club where everyone must turn the page together. Now picture each member instead walking over and photocopying the pages they need from a friend's shelf whenever they're ready, without the friend even looking up. MintZero works the second way."
+    },
+    {
+      "title": "GPUs are interchangeable; the CPU keeps the books",
+      "explanation": "Each customer's master adapter weights, optimizer statistics (AdamW moments) and gradient buffers live in the host computer's shared memory, not on any GPU. After every microbatch, a GPU copies that customer's small gradient into its own buffer on the host and frees the adapter from its cache. The GPU keeps nothing, so any idle GPU can run that customer's next microbatch. Adding up the buffers and running AdamW happen on CPU threads, so the GPUs never pause for an optimizer step.",
+      "analogy": "A restaurant keeps order tickets and running tabs at the counter, not in a waiter's pocket. Any free waiter can serve any table, and the cashier totals the bills while the waiters keep serving."
+    },
+    {
+      "title": "Step fences keep the maths exact",
+      "explanation": "Each customer's work sits in a first-in-first-out queue, and each optimizer step acts as a fence in it. Everything before the fence uses the same adapter version. Gradients are added up raw (not averaged), and the CPU divides once by the step's total token count. Addition doesn't care about order, so those samples can run on any GPU, in any order, merged into any batch, and still produce the gradient a synchronous system would (up to floating-point rounding). Work behind the fence waits until the update is applied. A fence only holds up its own customer, and the GPUs keep running everyone else's work.",
+      "analogy": "Votes are counted at several tables. It doesn't matter which table counts which ballots or in what order, as long as nobody announces the result until every ballot from this round is in. Next round's ballots stay in their box until then."
+    },
+    {
+      "title": "Longest first, short queues, steal from the back",
+      "explanation": "Requests arrive live and their lengths aren't known in advance. Whenever any GPU runs dry, the scheduler sorts the ready samples longest first. It gives each one to the GPU with the least total work and packs several customers' samples into one batch, up to a token limit. Each GPU holds at most a few running-plus-queued batches (3 by default), so work can still be moved around. If a GPU goes idle while another has batches waiting, the idle GPU takes the last waiting batch. Running work is never interrupted.",
+      "analogy": "At the supermarket, the manager sends the fullest carts to the shortest lines first and keeps every line short. When a cashier is free, the manager waves over the last person from the longest line, never the person already being served."
+    }
+  ],
+  "worked_example": {
+    "title": "Four GPUs, four customers, one training step each",
+    "body": "Each customer submits one training step with two samples. Sizes are in thousands of tokens (K):\n\n- S1: 32K and 4K\n- S2: 16K and 8K\n- S3: 12K and 12K\n- S4: 8K and 4K\n\nThat makes 96K tokens in total. To keep the arithmetic simple, assume a GPU takes 1 second per 1K tokens. This is our illustration, not a figure from the paper, and real attention cost grows faster than linearly, which makes long samples even worse.\n\n**Synchronous sharded training (FSDP2-style).** One request runs at a time, with one sample per GPU and a barrier at every layer, so each request takes as long as its longest sample:\n\n- S1: 32 s. GPU 0 works on the 32K sample, GPU 1 finishes its 4K sample and then waits 28 s, and GPUs 2 and 3 have nothing to do.\n- S2: 16 s. S3: 12 s. S4: 8 s.\n- Total: **68 s**. The GPUs did 96 GPU-seconds of useful work out of 4 x 68 = 272, so they were busy **35%** of the time, and they also pause for every optimizer step.\n\n**MintZero-style.** All 8 samples are ready at once. The scheduler sorts them longest first and gives each one to the GPU with the least work, with batches capped at 32K tokens:\n\n- GPU 0: S1's 32K, which takes 32 s.\n- GPU 1: S2's 16K, S1's 4K and S4's 4K packed together, 24 s.\n- GPU 2: S3's 12K and S2's 8K, 20 s.\n- GPU 3: S3's 12K and S4's 8K, 20 s.\n\nEverything is done at **32 s**, which is 2.1x faster, with GPUs busy **75%** of the time. Better still, both of S3's samples finish at 20 s. GPU 2 has written S3's gradient into S3's buffer number 2 on the host, and GPU 3 into buffer number 3. The CPU adds the two buffers, divides by 24,000 tokens and applies S3's update, which gives exactly what one GPU would have computed. S3's next step can then start on GPU 2 or GPU 3 while GPU 0 is still working on S1's long sample. In the synchronous version, nobody moves until the slowest GPU reaches the barrier.\n\nStep 4 of the build section runs this exact example through the paper's scheduling algorithm and gets the same four batches."
+  },
+  "how_it_works": [
+    {
+      "step": "Shard the frozen base so peers can read it directly",
+      "detail": "The backbone is split evenly into W slices, one per GPU, and placed in symmetric GPU memory, a memory window other GPUs can read over the interconnect without the owner taking part. While layer i runs, a background stream pulls all remote slices of layer i+1 with a single fused one-sided read kernel. The paper caps the kernel's thread blocks so it doesn't slow the matrix maths more than a normal All-Gather would."
+    },
+    {
+      "step": "Keep adapter state on the host, not on GPUs",
+      "detail": "For each session, host shared memory holds the master adapter weights (A, B), the AdamW moments, a version counter, and W separate gradient buffers (one per GPU). GPUs only keep a small cache of active adapters (M_gpu slots) and refetch one only when its version has changed."
+    },
+    {
+      "step": "Pack several customers' samples into one batch",
+      "detail": "Tokens from different sessions are joined into one flat sequence with no padding. Attention stays inside each sample, the big shared matrix multiplications run once for everyone, multi-LoRA kernels route each token through its own customer's adapter, and the output head groups tokens by session to compute each loss."
+    },
+    {
+      "step": "Offload the gradient and forget",
+      "detail": "Straight after the backward pass, the GPU writes each participating session's raw (unnormalised) LoRA gradient and token count into that session's buffer for this GPU, then unpins the adapter's cache slot. This took 0.79%–1.90% of forward-plus-backward time at 16K tokens in the paper."
+    },
+    {
+      "step": "Use optimizer steps as fences in each session's queue",
+      "detail": "Each session has a FIFO queue such as `task, task, OPT, task, ...`. Tasks before the first OPT can run anywhere, in any order. The OPT runs only when it reaches the head of the queue, which means every earlier gradient has landed. Tasks after it wait for the new weights. Fences block only their own session."
+    },
+    {
+      "step": "Run AdamW on CPU threads",
+      "detail": "A pool of one or two CPU threads sums the W buffers, divides once by the step's total token count, applies AdamW, and bumps the version. GPUs keep running other sessions' batches the whole time. Adapter initialisation and checkpoint saves also run on host threads."
+    },
+    {
+      "step": "Schedule online: longest first, bounded queues, tail stealing",
+      "detail": "When at least one GPU is empty, ready samples are sorted longest first and each is placed on the open GPU with the lowest committed-plus-new token load, within a packing limit C and the adapter-cache limit. Each GPU holds at most D_max = 3 running-plus-queued batches. Any GPU left idle then takes the last queued batch from the GPU with the most queued tokens."
+    }
+  ],
+  "results": [
+    {
+      "finding": "Single session, no slowdown: 1.00x–1.06x the throughput of FSDP2 (1.01x–1.06x on uniform batches). Gradient offload took 0.79%–1.90% of compute time at 16K-token sequences and as little as 0.09% at 128K.",
+      "what_it_means": "Removing the barriers and moving the optimizer to the CPU costs nothing when there is only one job, so the design has no downside in the simple case."
+    },
+    {
+      "finding": "Many concurrent sessions with one sample per GPU per request: up to 1.90x FSDP2 (Qwen3.5-9B, 8 GPUs, 16 sessions) and 1.62x–1.63x on 4 GPUs.",
+      "what_it_means": "With many customers, letting fast GPUs move on instead of waiting at every layer gets close to twice as much work done on the same machine."
+    },
+    {
+      "finding": "Requests with fewer samples than GPUs: up to 5.58x FSDP2 (Qwen3.5-9B, 8 GPUs, 32 sessions, 2 samples per request) and up to 5.04x on Qwen3.8-27B, with mean job completion time cut by up to 4.89x.",
+      "what_it_means": "With 8 GPUs and a 2-sample request, synchronous training leaves 6 GPUs with nothing to compute. Packing several customers' samples together fills them, and small requests are common in LoRA work."
+    },
+    {
+      "finding": "Against FSDP2 given the same cross-customer packing and CPU optimizer (\"Packed FSDP2\"): 1.04x–1.45x. The gain is +3.8% to +4.7% with one sample per GPU and +44.7% with small requests on 8 GPUs.",
+      "what_it_means": "This isolates the cost of the per-layer barrier itself. It is small when every GPU has plenty of similar work and large when work is uneven and scarce."
+    },
+    {
+      "finding": "Against ODC adapted to LoRA (direct reads but a barrier at each optimizer step): 1.08x–1.39x over ODC Step and 1.09x–1.11x over ODC Epoch, except parity (0.99x) on Qwen3.8-27B with 8 GPUs.",
+      "what_it_means": "Removing the last, per-step barrier matters most when sessions send few samples per step. When each round already offers lots of samples (64 in the parity case), a barrier-based system can balance the GPUs too."
+    },
+    {
+      "finding": "Against LoRAFusion (pipeline parallelism with an offline MILP schedule): 1.19x–1.29x throughput on Qwen3.8-27B, while scheduling requests online with no knowledge of future arrivals.",
+      "what_it_means": "A scheduler that only sees requests as they arrive beat a planner that knew the whole workload in advance, though the two systems count tokens slightly differently (see limitations)."
+    },
+    {
+      "finding": "Bursty arrivals vs pinning each adapter to one GPU (\"Static Binding\", a stand-in for ALTO): 1.67x (Qwen3.5-9B) and 1.63x (Qwen3.8-27B), GPU utilisation 94.5% and 91.3% vs 56.6% and 55.6%, and the slowest job finishing 1.73x sooner. Over a separate 23.7-minute bursty trace, active GPU utilisation averaged 98.2%.",
+      "what_it_means": "When one customer suddenly floods the system, the work spreads over all GPUs instead of piling up on the one that \"owns\" that customer. Most of the gain comes from decoupling adapters from GPUs (1.64x and 1.60x without stealing), and stealing adds the rest."
+    },
+    {
+      "finding": "Scheduler ablation (Qwen3.5-9B, 4 GPUs, 8 sessions): greedy pulling reached 5,211 tok/s at 69.4% utilisation, longest-first dispatch added 6.5%, and bounded queues of depth 3 reached 6,387 tok/s (+22.6%, 85.5% utilisation). Tail stealing was neutral on this steady workload (6,357 tok/s).",
+      "what_it_means": "How work is handed out matters as much as removing barriers. Stealing earns its keep during bursts, not in steady traffic."
+    },
+    {
+      "finding": "Same training maths: the first-step loss was bitwise identical on Qwen3.8-27B (and 1.10582 vs 1.10582 on Qwen3.5-9B), and loss curves over 60 steps had a Pearson correlation of 0.99993, while MintZero finished those steps 1.23x faster (344.6 s vs 423.6 s).",
+      "what_it_means": "The speed doesn't come from cutting corners. Customers get the same model they would have got from synchronous training, up to floating-point rounding."
+    }
+  ],
+  "build": {
+    "kind": "from_scratch",
+    "summary": "Build a laptop-sized simulation of MintZero in about 340 lines of plain Python with no dependencies. It has a frozen base split into shards that any \"GPU\" can read, a tiny rank-1 LoRA adapter per customer, a host store with one gradient buffer per GPU and a CPU AdamW step, per-customer queues with optimizer fences, the paper's Algorithm 1 scheduler (longest-first packing into bounded queues plus tail stealing), and an event-driven engine. It runs the same bursty workload under five policies (synchronous FSDP2-like, packed waves with a barrier, static GPU binding, async without stealing, async with stealing) and checks that the asynchronous run produces the same adapter weights and losses as the synchronous one. Paste the six blocks, in order, into one file (say `mintzero_toy.py`). Each block runs on top of the ones above it and ends with a short demo. To scale it up, swap the linear layer for a PyTorch transformer with multi-LoRA kernels, keep base shards in symmetric GPU memory read by a fused one-sided gather kernel, keep the host store in pinned shared memory with one or two CPU AdamW threads, and drive one worker per GPU from the same scheduler.",
+    "time_estimate": "An afternoon for the toy; several weeks to months for a real multi-GPU version with custom kernels",
+    "prerequisites": [
+      "Python 3.8+ (standard library only)",
+      "Basic gradient descent and the Adam optimizer",
+      "What LoRA adapters are (frozen base, small trainable matrices)",
+      "Comfort reading an event loop built on a priority queue (heapq)"
+    ],
+    "compute": "Toy: any laptop, and the whole file runs in well under a second. Real version: a multi-GPU server with fast GPU-to-GPU links (the paper used one server with eight NVIDIA H20 GPUs over NVLink) and enough host memory and CPU cores to hold every session's adapter state and run the optimizer threads.",
+    "steps": [
+      {
+        "title": "A frozen, sharded base and one tiny adapter per customer",
+        "explanation": "The \"model\" is a single linear layer with D = 8 inputs. Its weights (`BASE`) are frozen and split into W = 4 shards, one per simulated GPU. `read_base()` stands in for the paper's one-sided gather: it reads every shard without locking and without any help from the owner, which is safe only because the base never changes. Each customer gets a rank-1 LoRA adapter that adds `b * (a . x)` to the output, with `b` starting at 0 as in LoRA. `forward_backward` returns the loss and gradient **summed** over tokens, not averaged. **Assumptions:** a one-layer linear model with rank 1 instead of a transformer with rank 32, and a plain list read in place of the paper's fused GPU kernel over symmetric memory.",
+        "language": "python",
+        "code": "# Step 1: a frozen backbone split across \"GPUs\", plus a tiny adapter per tenant\nimport random\n\nD, W = 8, 4                       # features per token, number of simulated GPUs\nrng = random.Random(0)\nBASE = [rng.gauss(0, 1) for _ in range(D)]                         # frozen backbone\nSHARDS = {r: BASE[r * D // W:(r + 1) * D // W] for r in range(W)}  # GPU r owns 1/W\n\ndef read_base():\n    \"\"\"One-sided gather: copy every GPU's shard. The owners do nothing and no lock\n    is needed, because the backbone is frozen and never changes.\"\"\"\n    return [w for r in range(W) for w in SHARDS[r]]\n\ndef dot(u, v):\n    return sum(x * y for x, y in zip(u, v))\n\ndef new_adapter(seed):\n    \"\"\"Rank-1 LoRA on a 1-output layer, stored flat as theta = [a_0..a_{D-1}, b].\n    The adapter adds b * (a . x); b starts at 0, as in LoRA.\"\"\"\n    r = random.Random(seed)\n    return [r.gauss(0, 0.1) for _ in range(D)] + [0.0]\n\ndef make_sample(seed, n_tokens, target):\n    \"\"\"A training sample = n_tokens (x, y) pairs from this tenant's own task.\"\"\"\n    r = random.Random(seed)\n    xs = [[r.gauss(0, 1) for _ in range(D)] for _ in range(n_tokens)]\n    return [(x, dot(target, x)) for x in xs]\n\ndef forward_backward(sample, theta, base):\n    \"\"\"Loss and adapter gradient SUMMED over tokens (not averaged yet).\"\"\"\n    a, b = theta[:D], theta[D]\n    grad, loss = [0.0] * (D + 1), 0.0\n    for x, y in sample:\n        ax = dot(a, x)\n        err = dot(base, x) + b * ax - y\n        loss += 0.5 * err * err\n        for i in range(D):\n            grad[i] += err * b * x[i]\n        grad[D] += err * ax\n    return grad, loss, len(sample)\n\n# demo\ntarget = [w + rng.gauss(0, 1) for w in BASE]          # tenant wants a different model\ng, loss, n = forward_backward(make_sample(1, 5, target), new_adapter(7), read_base())\nprint(\"gathered base == BASE:\", read_base() == BASE)\nprint(f\"5-token sample: summed loss {loss:.3f}, d(loss)/db {g[D]:.3f}\")\n"
+      },
+      {
+        "title": "Host memory owns the adapters; the CPU runs AdamW",
+        "explanation": "`HostStore` plays the part of host shared memory. For each session it keeps the master adapter weights, the AdamW moments, a version counter and **W separate gradient buffers**, one per GPU. GPU r only ever writes into buffer r, so no lock or All-Reduce is needed. `optimizer_step` (a CPU thread in the real system) adds up the W buffers, divides once by the step's total token count, applies AdamW and bumps the version. The demo processes the same four samples twice, first all on GPU 0 in order and then scattered across GPUs in a shuffled order, and gets the same weights. **Assumptions:** the learning rate of 0.2 is a toy value (the paper's convergence test used 1e-4 with gradient clipping at 1.0, which we skip), and there is no weight decay.",
+        "language": "python",
+        "code": "# Step 2: host memory owns adapter weights, AdamW state and one gradient buffer per GPU\nP = D + 1                                   # adapter parameter count\n\nclass HostStore:\n    def __init__(self, lr=0.2, b1=0.9, b2=0.999, eps=1e-8, wd=0.0):\n        self.hp, self.slots = (lr, b1, b2, eps, wd), {}\n\n    def add_session(self, sid, theta):\n        self.slots[sid] = {\"theta\": list(theta), \"m\": [0.0] * P, \"v\": [0.0] * P,\n                           \"t\": 0, \"version\": 0, \"losses\": [], \"loss_sum\": 0.0,\n                           \"G\": [[0.0] * P for _ in range(W)], \"tokens\": [0] * W}\n\n    def offload(self, sid, r, grad, n_tokens, loss):\n        \"\"\"GPU r adds into ITS OWN buffer only, so GPUs never contend or wait.\"\"\"\n        st = self.slots[sid]\n        for i in range(P):\n            st[\"G\"][r][i] += grad[i]\n        st[\"tokens\"][r] += n_tokens\n        st[\"loss_sum\"] += loss\n\n    def optimizer_step(self, sid):\n        \"\"\"Runs on a CPU thread: sum the W buffers, normalise ONCE by the step's\n        token count, apply AdamW, bump the version so GPU caches refetch.\"\"\"\n        st, (lr, b1, b2, eps, wd) = self.slots[sid], self.hp\n        n = sum(st[\"tokens\"])\n        g = [sum(st[\"G\"][r][i] for r in range(W)) / n for i in range(P)]\n        st[\"t\"] += 1\n        for i in range(P):\n            st[\"m\"][i] = b1 * st[\"m\"][i] + (1 - b1) * g[i]\n            st[\"v\"][i] = b2 * st[\"v\"][i] + (1 - b2) * g[i] ** 2\n            mhat, vhat = st[\"m\"][i] / (1 - b1 ** st[\"t\"]), st[\"v\"][i] / (1 - b2 ** st[\"t\"])\n            st[\"theta\"][i] -= lr * (mhat / (vhat ** 0.5 + eps) + wd * st[\"theta\"][i])\n        st[\"losses\"].append(st[\"loss_sum\"] / n)\n        st[\"G\"], st[\"tokens\"], st[\"loss_sum\"] = [[0.0] * P for _ in range(W)], [0] * W, 0.0\n        st[\"version\"] += 1\n\n# demo: same 4 samples, two different GPU placements and orders -> same update\nsamples = [make_sample(10 + k, 3 + 2 * k, target) for k in range(4)]\nplacements = {\"one GPU, in order\": [(0, 0), (1, 0), (2, 0), (3, 0)],\n              \"spread, shuffled\": [(3, 2), (1, 0), (0, 3), (2, 1)]}\nresults = []\nfor name, plan in placements.items():\n    store = HostStore()\n    store.add_session(0, new_adapter(7))\n    store.slots[0][\"theta\"][D] = 0.5               # nonzero b so every gradient moves\n    for k, r in plan:\n        grad, loss, n = forward_backward(samples[k], store.slots[0][\"theta\"], read_base())\n        store.offload(0, r, grad, n, loss)\n    store.optimizer_step(0)\n    results.append(store.slots[0][\"theta\"])\ndiff = max(abs(x - y) for x, y in zip(*results))\nprint(f\"max weight difference between placements: {diff:.1e}\")\n"
+      },
+      {
+        "title": "Per-session queues with optimizer steps as fences",
+        "explanation": "Each session is a FIFO queue such as `task, task, OPT, task, task, OPT`. `ready_tasks` returns only undispatched tasks that sit **ahead of the session's first pending OPT**, and those may run on any GPU in any order. Tasks behind an OPT wait until the CPU has applied that update, so step k+1 always sees step k's weights. `make_workload` builds a bursty trace loosely modelled on the paper's §5.4 experiment: two heavy sessions with four long samples per step (one arriving at t = 0, the other at t = 120) and six light, steady sessions. **Assumptions:** the whole trace is invented. Lengths are in units of 1K tokens, with one toy token per unit. All of a session's steps arrive together, whereas in the paper requests keep arriving over time.",
+        "language": "python",
+        "code": "# Step 3: each session is a FIFO queue of tasks with optimizer steps as boundaries\nOPT = \"OPT\"                                   # step-boundary marker\n\nclass Task:\n    def __init__(self, sid, step, idx, length, sample):\n        self.sid, self.step, self.idx, self.length = sid, step, idx, length\n        self.sample, self.dispatched = sample, False\n\nclass Session:\n    def __init__(self, sid, arrival, steps, target, seed):\n        self.sid, self.arrival, self.active, self.opt_running = sid, arrival, False, False\n        r, self.queue = random.Random(seed), []            # task, task, OPT, task, ...\n        for k, lengths in enumerate(steps):\n            for i, n in enumerate(lengths):\n                self.queue.append(Task(sid, k, i, n, make_sample(r.random(), n, target)))\n            self.queue.append(OPT)\n\ndef ready_tasks(sessions):\n    \"\"\"Undispatched tasks AHEAD of each session's first pending optimizer step.\n    Anything behind a boundary waits until the CPU has updated the weights.\"\"\"\n    out = []\n    for s in sorted((s for s in sessions if s.active), key=lambda s: (s.arrival, s.sid)):\n        for item in s.queue:\n            if item is OPT:\n                break\n            if not item.dispatched:\n                out.append(item)\n    return out\n\ndef make_workload(seed=1):\n    \"\"\"Assumed toy trace in the spirit of the paper's bursty test: sessions 0 and 1\n    are heavy bursts (long samples, 4 per step); sessions 2-7 are light and steady.\n    Lengths are in units of 1K tokens (the math uses 1 toy token per unit).\"\"\"\n    rng, sessions = random.Random(seed), []\n    for sid in range(8):\n        burst = sid < 2\n        n_steps, K, lo, hi = (6, 4, 16, 64) if burst else (4, 2, 2, 16)\n        steps = [[rng.randint(lo, hi) for _ in range(K)] for _ in range(n_steps)]\n        target = [w + rng.gauss(0, 1) for w in BASE]\n        arrival = {0: 120.0, 1: 0.0}.get(sid, 10.0 * sid)\n        sessions.append(Session(sid, arrival, steps, target, seed=1000 * seed + sid))\n    return sessions\n\n# demo\nss = make_workload()\nfor s in ss:\n    s.active = True\nprint(\"ready now:\", [(t.sid, t.length) for t in ready_tasks(ss)][:6], \"...\")\nprint(\"session 1 queue head:\", [(\"OPT\" if x is OPT else x.length) for x in ss[1].queue[:6]])\n"
+      },
+      {
+        "title": "The online scheduler: longest-first packing plus tail stealing",
+        "explanation": "This block translates the paper's Algorithm 1 directly. `dispatch` only runs when at least one GPU is completely empty. It sorts ready tasks longest first and puts each on the open GPU with the lowest committed-plus-new token load, as long as the batch stays within the packing limit C and holds at most M_gpu different adapters. Each GPU holds at most D_max running-plus-queued batches. `steal` then lets an empty GPU take the **last queued** batch from the GPU with the most queued tokens, and running batches are never touched. The demo reproduces the article's worked example (the 32K sample alone on GPU 0, the rest balanced at 20–24K) and then shows two batches being stolen. **Assumption:** when several GPUs are idle, the lowest-numbered one receives the stolen batch, because the paper doesn't say which.",
+        "language": "python",
+        "code": "# Step 4: the online scheduler (Algorithm 1): longest-first packing + tail stealing\nfrom collections import deque\n\nclass GPU:\n    def __init__(self, r):\n        self.r, self.running, self.staged = r, None, deque()\n        self.load, self.busy, self.cache = 0, 0.0, {}    # load = E_r, in tokens\n\n    @property\n    def depth(self):                                     # d_r: running + queued\n        return (self.running is not None) + len(self.staged)\n\ndef tokens(batch):\n    return sum(u.length for u in batch)\n\ndef dispatch(gpus, sessions, C, M_gpu, D_max, bind=None):\n    \"\"\"Phase 1. Runs only when some GPU is empty. Sort ready tasks longest first and\n    put each on the open GPU with the lowest committed + new load (ties -> lowest id),\n    respecting packing limit C and M_gpu adapters per batch.\"\"\"\n    Q_max = max(1, D_max - 1)\n    if min(g.depth for g in gpus) > 0:\n        return\n    U = ready_tasks(sessions)\n    while U:\n        R = [g for g in gpus if g.depth < D_max and len(g.staged) < Q_max]\n        if not R:\n            break\n        B, L = {g.r: [] for g in R}, {g.r: 0 for g in R}\n        for u in sorted(U, key=lambda u: -u.length):     # stable: keeps arrival order\n            F = [g for g in R if (L[g.r] == 0 or L[g.r] + u.length <= C)\n                 and len({v.sid for v in B[g.r]} | {u.sid}) <= M_gpu\n                 and (bind is None or bind(u, g))]\n            if F:\n                g = min(F, key=lambda g: (g.load + L[g.r], g.r))\n                B[g.r].append(u); L[g.r] += u.length; U.remove(u)\n        if not any(B.values()):\n            break\n        for g in R:\n            if B[g.r]:\n                g.staged.append(B[g.r]); g.load += L[g.r]\n                for u in B[g.r]:\n                    u.dispatched = True\n\ndef steal(gpus):\n    \"\"\"Phase 2. While a GPU is empty and another has a queued (not running) batch,\n    move the TAIL batch of the most-loaded queue. Running work is never interrupted.\"\"\"\n    moved = 0\n    while True:\n        idle = [g for g in gpus if g.depth == 0]\n        donors = [g for g in gpus if len(g.staged) >= 1 and g.depth >= 2]\n        if not idle or not donors:\n            return moved\n        v = max(donors, key=lambda g: sum(tokens(b) for b in g.staged))\n        batch = v.staged.pop()\n        idle[0].staged.append(batch)\n        v.load -= tokens(batch); idle[0].load += tokens(batch); moved += 1\n\n# demo: the article's worked example (4 tenants, 1 step each, lengths in K tokens)\ndemo = [Session(i, 0.0, [lens], target, seed=i)\n        for i, lens in enumerate([[32, 4], [16, 8], [12, 12], [8, 4]])]\nfor s in demo:\n    s.active = True\ngs = [GPU(r) for r in range(4)]\ndispatch(gs, demo, C=32, M_gpu=4, D_max=3)\nfor g in gs:\n    print(f\"GPU{g.r}:\", [(f\"S{u.sid + 1}\", u.length) for b in g.staged for u in b], \"load\", g.load)\ngs = [GPU(r) for r in range(4)]                  # stealing: GPU0 busy + 2 queued\ngs[0].running = [demo[0].queue[0]]\ngs[0].staged.extend([[demo[1].queue[0]], [demo[2].queue[0]]])\ngs[0].load = 32 + 16 + 12\nprint(\"steals:\", steal(gs), {g.r: [tokens(b) for b in g.staged] for g in gs})\n"
+      },
+      {
+        "title": "An event-driven engine where no GPU waits for another",
+        "explanation": "`simulate` is a discrete-event loop with three kinds of events: a session arrives, a GPU finishes a batch, and the CPU finishes an optimizer step. When a GPU finishes, it computes each packed task's gradient against that session's current weights (refetching the adapter only if the version changed). It writes the gradient into its own host buffer, removes the task from the session queue and keeps nothing. When a session's OPT reaches the front of its queue, the step goes to a pool of 2 CPU workers (the paper's default) while the GPUs carry on with other sessions. The same engine also runs three rival policies. `nosteal` turns stealing off. `static` pins session s to GPU s mod W, like the paper's Static Binding stand-in for ALTO. `waves` packs batches but makes every GPU wait for the slowest before the next wave, like the paper's Packed FSDP2. **Assumptions:** a cost model of `n + n*n/64` per sample (a linear part plus a quadratic attention part), a fixed overhead of 2 per batch, 3 time units per optimizer step, C = 96 and M_gpu = 4. D_max = 3 matches the paper.",
+        "language": "python",
+        "code": "# Step 5: the asynchronous engine as a discrete-event simulation (plus 3 rivals)\nimport heapq, itertools\n\ndef cost(n):\n    \"\"\"Assumed GPU time for one n-K-token sample: linear work + a quadratic\n    attention term. Real costs depend on model and hardware.\"\"\"\n    return n + n * n / 64\n\ndef simulate(sessions, store, mode=\"async\", C=96, M_gpu=4, D_max=3,\n             opt_time=3.0, opt_workers=2, overhead=2.0):\n    \"\"\"mode: 'async' (MintZero-like), 'nosteal', 'static' (session s pinned to\n    GPU s % W, ALTO-like), 'waves' (packed batches, but each wave waits for its\n    slowest GPU, like FSDP2 with packing and a host optimizer).\"\"\"\n    gpus, ev, seq = [GPU(r) for r in range(W)], [], itertools.count()\n    push = lambda t, kind, x: heapq.heappush(ev, (t, next(seq), kind, x))\n    for s in sessions:\n        push(s.arrival, \"arrive\", s)\n    by_id, cpu_wait, cpu_free = {s.sid: s for s in sessions}, deque(), opt_workers\n    total = sum(u.length for s in sessions for u in s.queue if u is not OPT)\n    used, steals, fetches, now = {s.sid: set() for s in sessions}, 0, 0, 0.0\n    bind = (lambda u, g: g.r == u.sid % W) if mode == \"static\" else None\n    while ev:\n        now, _, kind, x = heapq.heappop(ev)\n        if kind == \"arrive\":\n            x.active = True\n        elif kind == \"gpu_done\":                 # backward finished on GPU x\n            base = read_base()\n            for u in x.running:\n                st = store.slots[u.sid]\n                if x.cache.get(u.sid) != st[\"version\"]:    # lazy adapter fetch\n                    x.cache[u.sid], fetches = st[\"version\"], fetches + 1\n                grad, loss, n = forward_backward(u.sample, st[\"theta\"], base)\n                store.offload(u.sid, x.r, grad, n, loss)   # GPU keeps nothing\n                by_id[u.sid].queue.remove(u)\n                used[u.sid].add(x.r)\n            x.load -= tokens(x.running)\n            x.running = None\n        elif kind == \"opt_done\":                 # CPU finished an AdamW step\n            store.optimizer_step(x.sid)\n            x.queue.pop(0)\n            x.opt_running, cpu_free = False, cpu_free + 1\n        for s in sessions:                       # optimizer step reached queue head?\n            if s.active and s.queue and s.queue[0] is OPT and not s.opt_running:\n                s.opt_running = True\n                cpu_wait.append(s)\n        while cpu_free and cpu_wait:\n            cpu_free -= 1\n            push(now + opt_time, \"opt_done\", cpu_wait.popleft())\n        if mode != \"waves\" or all(g.depth == 0 for g in gpus):\n            dispatch(gpus, sessions, C, M_gpu, 1 if mode == \"waves\" else D_max, bind)\n            if mode == \"async\":\n                steals += steal(gpus)\n        for g in gpus:                           # idle GPUs start their next batch\n            if g.running is None and g.staged:\n                g.running = g.staged.popleft()\n                dur = overhead + sum(cost(u.length) for u in g.running)\n                g.busy += dur\n                push(now + dur, \"gpu_done\", g)\n    return {\"makespan\": now, \"throughput\": total / now, \"steals\": steals,\n            \"util\": sum(g.busy for g in gpus) / (W * now), \"used\": used, \"fetches\": fetches}\n\n# demo\nstore = HostStore()\nss = make_workload()\nfor s in ss:\n    store.add_session(s.sid, new_adapter(s.sid))\nout = simulate(ss, store)\nprint(f\"async: makespan {out['makespan']:.0f}, utilisation {out['util']:.1%}, \"\n      f\"steals {out['steals']}, adapter fetches {out['fetches']}, \"\n      f\"session 1 ran on GPUs {sorted(out['used'][1])}\")\n"
+      },
+      {
+        "title": "Race it against synchronous training and check the maths",
+        "explanation": "`run_sync` imitates the FSDP2 baseline. It runs one request at a time across all W GPUs with one sample per GPU, and each round lasts as long as its slowest sample, which is what a barrier at every layer amounts to. GPUs sit idle when a request has fewer samples than there are GPUs, and they pause during the optimizer step. The script runs all five policies on fresh copies of the same workload and asserts that every task ran and that every session took exactly its number of optimizer steps. It then compares the final adapter weights and per-step losses of the synchronous and asynchronous runs. Our run printed: sync 1913 time units, packed waves 1.47x, static binding 0.99x, async without stealing 1.79x, async with stealing 1.82x at 98.1% GPU busy time, and weights equal to within 2.2e-16. **These are toy numbers from an invented cost model, not the paper's results.**",
+        "language": "python",
+        "code": "# Step 6: compare against a synchronous baseline and check the weights still match\ndef run_sync(sessions, store, opt_time=3.0, overhead=2.0):\n    \"\"\"FSDP2-like: one request (one step of one session) at a time on all W GPUs.\n    GPU i takes sample i; per-layer barriers make each round as slow as its slowest\n    sample; GPUs with no sample idle; the optimizer pauses the GPUs.\"\"\"\n    reqs = []\n    for s in sessions:\n        step = []\n        for item in s.queue:\n            if item is OPT:\n                reqs.append((s.arrival, s.sid, len(reqs), step)); step = []\n            else:\n                step.append(item)\n    total, now, busy, base = sum(tokens(r[3]) for r in reqs), 0.0, 0.0, read_base()\n    for arrival, sid, _, step in sorted(reqs, key=lambda q: q[:3]):\n        now = max(now, arrival)\n        for i in range(0, len(step), W):\n            rnd = step[i:i + W]\n            durs = [overhead + cost(u.length) for u in rnd]\n            now, busy = now + max(durs), busy + sum(durs)\n            for r, u in enumerate(rnd):\n                grad, loss, n = forward_backward(u.sample, store.slots[sid][\"theta\"], base)\n                store.offload(sid, r, grad, n, loss)\n        store.optimizer_step(sid)\n        now += opt_time\n    return {\"makespan\": now, \"throughput\": total / now, \"util\": busy / (W * now), \"steals\": 0}\n\ndef fresh():\n    store, ss = HostStore(), make_workload()\n    for s in ss:\n        store.add_session(s.sid, new_adapter(s.sid))\n    return store, ss\n\nstores, base_tp = {}, None\nprint(f\"{'policy':34s}{'makespan':>9s}{'speedup':>9s}{'GPU busy':>10s}{'steals':>8s}\")\nfor name, mode in [(\"sync, one request at a time\", \"sync\"), (\"packed waves + barrier\", \"waves\"),\n                   (\"static GPU binding\", \"static\"), (\"async pool, no stealing\", \"nosteal\"),\n                   (\"async pool + stealing (MintZero)\", \"async\")]:\n    store, ss = fresh()\n    out = run_sync(ss, store) if mode == \"sync\" else simulate(ss, store, mode=mode)\n    if mode != \"sync\":                     # every task ran and every step was applied\n        assert all(not s.queue for s in ss), \"unfinished work\"\n    assert [st[\"t\"] for st in store.slots.values()] == [6, 6, 4, 4, 4, 4, 4, 4]\n    base_tp = base_tp or out[\"throughput\"]\n    stores[mode] = store\n    print(f\"{name:34s}{out['makespan']:9.0f}{out['throughput'] / base_tp:8.2f}x\"\n          f\"{out['util']:10.1%}{out['steals']:8d}\")\n\ndiff = max(abs(a - b) for sid in stores[\"sync\"].slots\n           for a, b in zip(stores[\"sync\"].slots[sid][\"theta\"], stores[\"async\"].slots[sid][\"theta\"]))\nl_sync, l_async = stores[\"sync\"].slots[1][\"losses\"], stores[\"async\"].slots[1][\"losses\"]\nprint(f\"max |weight difference| sync vs async after training: {diff:.1e}\")\nprint(\"session 1 loss per step, sync :\", [round(x, 3) for x in l_sync])\nprint(\"session 1 loss per step, async:\", [round(x, 3) for x in l_async])\n"
+      }
+    ],
+    "pitfalls": [
+      "Normalising per microbatch. If each GPU divides by its own token count, the result depends on how the samples were split. Add up raw gradients and divide once, at the optimizer step, by the step's total token count.",
+      "Letting the next step leak through. A task from step k+1 must not start until step k's update has been applied, or it computes gradients against stale weights. The OPT marker in each session queue is the fence.",
+      "Marking work done too early. Only remove a task from its session queue after its gradient has landed in host memory. Otherwise the optimizer can fire with a piece missing.",
+      "Sharing one gradient buffer between GPUs. That brings locks or atomics back. Give every GPU its own buffer per session and add them up on the CPU.",
+      "Greedy packing. If the first free GPU grabs every ready task, the others starve. In the paper's ablation, greedy pulling ran at 69.4% GPU utilisation, against 85.5% with longest-first dispatch and bounded queues.",
+      "Too many CPU optimizer threads. With 8 sessions finishing at once, 8 concurrent host workers took 14.4% longer than a single thread because of memory-bandwidth contention, so the paper caps the pool at one or two.",
+      "Stealing running work. Only move batches that haven't started yet. Interrupting a running GPU kernel wastes work and isn't what the paper does.",
+      "Bundled step endings. The scheduler doesn't know about optimizer boundaries, so the last microbatches of several sessions can land on one GPU and stall everyone (the paper's own §7.1 example). Spreading a step's final microbatches across the GPUs that free up first is the fix the authors suggest."
+    ],
+    "how_to_check": "Run the full file with `python3 mintzero_toy.py`. Your implementation works if:\n\n- The two loss lists for session 1 are identical and the \"max |weight difference|\" line shows 0 or something around 1e-16. That means the asynchronous schedule did not change the maths.\n- No assertion fires, meaning every task ran and each session took exactly its 6 or 4 optimizer steps.\n- The async pool beats the synchronous baseline on both makespan and GPU busy time, and static binding comes out worst or near-worst because the two bursts get stuck on two GPUs.\n\nThen change the seed in `make_workload` or set W = 8. The equivalence check must always pass, but the speed-ups will move around. On some traces stealing even costs a little, which matches the paper's finding that it was neutral on steady traffic and mainly helped during bursts. For a real implementation, copy the paper's own checks: identical first-step loss against a synchronous FSDP run with the same seeds, matching loss curves over many steps, and GPU utilisation under a bursty trace."
+  },
+  "limitations": [
+    "All experiments ran on a single server with eight NVIDIA H20 GPUs over NVLink. Scaling to multiple machines (for example with one-sided RDMA reads) is only sketched as future work. Over slower links between machines, reading weights on demand could cost more.",
+    "The whole trick depends on the base model being frozen. Full fine-tuning, or any method that updates shared weights, can't drop the barrier, which is why ODC keeps one.",
+    "Average job completion can get slightly worse. When 16 sessions all arrive at once, the mean completion-time ratio was 0.94x–0.95x on Qwen3.8-27B, because one-at-a-time FSDP2 finishes the first sessions early. Tail completion time and total makespan still improved 1.62x–1.90x.",
+    "Gains depend on the workload. For a single job they are 1.00x–1.06x, and when every round already offers lots of samples per GPU, a barrier-based system catches up (parity with ODC Epoch: 4,343 vs 4,397 tok/s).",
+    "The scheduler ignores optimizer-step boundaries. The paper shows a case where three GPUs sat idle while one GPU finished a batch holding the final microbatches of four sessions, and then all four GPUs waited for the CPU updates.",
+    "The host CPU becomes a shared resource. More optimizer threads can be slower (8 concurrent workers took 14.4% longer than one), so with many more sessions or larger adapter ranks, CPU memory bandwidth could become the bottleneck. That last point is our inference; the paper doesn't test it.",
+    "Most baselines were rebuilt or adapted by the authors. The main FSDP2 is their own optimised version (they also report stock PyTorch numbers), ODC was adapted to LoRA, and ALTO was approximated by \"Static Binding\" rather than run directly. The LoRAFusion comparison counts tokens differently (1,776,928 packed vs 1,714,516 dataset tokens), and MintZero took 104 vs 96 optimizer steps. The authors disclose all of this.",
+    "The convergence check is small: 60 steps, 2 sessions, one model, sequences of up to 4,096 tokens. Equivalence holds up to floating-point summation order, and is not bitwise after the first step."
+  ],
+  "glossary": [
+    {
+      "term": "LoRA (Low-Rank Adaptation)",
+      "definition": "A fine-tuning method that freezes a big model and trains only two small matrices per layer (the adapter), whose product is added to the frozen weights."
+    },
+    {
+      "term": "Backbone (base model)",
+      "definition": "The large pretrained model that every customer shares and that stays frozen during LoRA training."
+    },
+    {
+      "term": "Session (tenant)",
+      "definition": "One customer's training job, with its own adapter, optimizer state and stream of training requests."
+    },
+    {
+      "term": "FSDP (sharded data parallelism)",
+      "definition": "A way to train on several GPUs where each GPU stores only a slice of the weights and the GPUs rebuild each full layer together just before using it."
+    },
+    {
+      "term": "All-Gather",
+      "definition": "A group communication step in which every GPU sends its slice to all the others; every GPU has to take part at the same time."
+    },
+    {
+      "term": "Barrier",
+      "definition": "A point in a program where every participant must arrive before anyone can continue, so the fastest wait for the slowest."
+    },
+    {
+      "term": "One-sided read",
+      "definition": "A GPU reading data directly from another GPU's memory without the other GPU doing anything or being interrupted."
+    },
+    {
+      "term": "Microbatch and optimizer step",
+      "definition": "A microbatch is one chunk of training samples that produces a partial gradient; an optimizer step adds up a step's partial gradients and updates the weights once."
+    },
+    {
+      "term": "LPT (longest processing time first)",
+      "definition": "A classic scheduling rule that hands out the biggest jobs first, each to the least-loaded worker, which keeps workers' finish times close together."
+    },
+    {
+      "term": "Work stealing",
+      "definition": "Letting an idle worker take queued, not-yet-started work from a busy worker's queue."
+    }
+  ],
+  "quiz": [
+    {
+      "question": "Why can MintZero's GPUs skip synchronizing with each other during multi-LoRA training?",
+      "options": [
+        "They use a faster network, so waiting is no longer noticeable",
+        "The shared base model is frozen and each customer's adapter is independent, so no GPU ever needs another GPU's results to carry on",
+        "Each GPU stores its own full copy of the base model",
+        "They only train one customer's adapter at a time"
+      ],
+      "answer_index": 1,
+      "explanation": "GPUs normally synchronize to keep shared weights consistent. In multi-LoRA training the shared weights never change and the adapters never interact, so the lockstep has nothing to protect. The base is still sharded across GPUs, but peers just read the slices they need."
+    },
+    {
+      "question": "One customer's step has 3 samples, which end up on GPUs 2, 0 and 3 at different times. What guarantees the update matches running all 3 on one GPU?",
+      "options": [
+        "Raw gradients are added into per-GPU host buffers, the CPU sums them and divides once by the step's total token count, and the next step's samples wait behind the optimizer fence",
+        "Each GPU averages its own gradient before sending it, and the CPU averages the averages",
+        "The scheduler always sends a customer's samples to the same GPU",
+        "The GPUs hold a barrier after every layer for that customer only"
+      ],
+      "answer_index": 0,
+      "explanation": "Addition doesn't depend on order, so as long as gradients are summed raw and normalised once by the true token count, any placement gives the same result up to floating-point rounding. Averaging per GPU would weight samples wrongly when token counts differ. The fence makes sure no sample from the next step uses old weights."
+    },
+    {
+      "question": "A customer suddenly submits a huge burst of long samples. Why does MintZero cope better than pinning each customer's adapter to one GPU?",
+      "options": [
+        "It drops some of the burst's samples to keep up",
+        "It gives the bursting customer a higher learning rate so fewer steps are needed",
+        "GPUs hold no customer-specific state between microbatches, so the burst can be spread over every GPU, and queued batches move to any GPU that goes idle",
+        "It pauses every other customer until the burst is finished"
+      ],
+      "answer_index": 2,
+      "explanation": "With static binding the burst piles up on its owner GPU while the others go idle: GPU utilisation was 56.6% and 55.6% in the paper. Because MintZero sends gradients to the host after every microbatch, any GPU can take the next one. Utilisation rose to 94.5% and 91.3%, for 1.67x and 1.63x the throughput."
+    }
+  ],
+  "verdict": {
+    "level": "notable",
+    "take": "A clean, convincing systems insight (a frozen shared model plus independent adapters means GPUs never need to wait for each other), backed by ablations that isolate each barrier it removes. It is limited to one 8-GPU server and to baselines the authors partly rebuilt, so the headline 5.58x describes a favourable small-request workload rather than a universal speed-up."
+  },
+  "tags": [
+    "Fine-tuning",
+    "Efficiency",
+    "Systems & hardware",
+    "Training"
+  ],
+  "difficulty": "intermediate",
+  "who_should_read": [
+    "ML infrastructure engineers running fine-tuning services",
+    "Teams training many LoRA adapters on shared GPUs",
+    "Distributed-systems and scheduling researchers",
+    "Founders building fine-tuning-as-a-service products"
+  ],
+  "learn_first": [
+    {
+      "concept": "LoRA (Hu et al., 2022)",
+      "why": "The whole design rests on the base model being frozen and the adapters being small and separate."
+    },
+    {
+      "concept": "Sharded data parallelism (ZeRO, PyTorch FSDP)",
+      "why": "This is the baseline being beaten. Seeing why every layer needs an All-Gather shows where the waiting comes from."
+    },
+    {
+      "concept": "Collective vs point-to-point communication (the parameter server design)",
+      "why": "It explains why reading a peer's memory without its participation removes the lockstep."
+    },
+    {
+      "concept": "LPT scheduling and work stealing",
+      "why": "These two classic ideas make up the online scheduler."
+    }
+  ],
+  "key_moments": [],
+  "slug": "2026-12-09-many-lora-adapters-train-up-to-5-6x-faster-when-gpus-stop",
+  "kind": "paper",
+  "date": "2026-12-09",
+  "distilled_at": "2026-12-11T15:53+00:00",
+  "model": "claude-opus-5-5",
+  "basis": "html",
+  "source": {
+    "key": "arxiv:2612.15016",
+    "title": "Multi-LoRA Training: Synchronization Is All Devices Don't Need",
+    "authors": [
+      "Nemo Lv",
+      "Rio Yang",
+      "Nolan Ho",
+      "Steven Chiang",
+      "Kieran Liu",
+      "Atlas Zeng",
+      "Bosong Yang",
+      "Andrew Chen",
+      "Pony Ma"
+    ],
+    "url": "https://arxiv.org/abs/2612.15016",
+    "published": "2026-12-09",
+    "code_url": "",
+    "categories": [
+      "cs.AI",
+      "cs.DC",
+      "cs.LG"
+    ],
+    "channel": "",
+    "pdf_url": "https://arxiv.org/pdf/2612.15016",
+    "video_id": ""
+  },
+  "signals": {
+    "hf_upvotes": 39,
+    "hf_comments": 2
+  },
+  "mentions": [
+    {
+      "source": "huggingface",
+      "who": "Hugging Face Daily Papers",
+      "url": "https://huggingface.co/papers/2612.15016",
+      "text": "39 upvotes",
+      "date": "2026-12-10",
+      "weight": 39
+    }
+  ],
+  "score": 7.696
+}

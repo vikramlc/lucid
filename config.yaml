@@ -1,0 +1,95 @@
+# Lucid configuration. Everything the crawler, distiller and site builder need.
+
+site:
+  name: Lucid
+  tagline: New AI research, explained like a smart friend would.
+  # Public URL of the deployed site (used for RSS, sitemap and share links).
+  base_url: https://vikramlc.github.io/lucid
+  # "owner/repo" on GitHub. Enables the "Request this paper" buttons (opens a GitHub issue).
+  repo: "vikramlc/lucid"
+
+# Only one category for now. The pipeline is written so more can be added later
+# (each category = its own sources + tag list + prompt focus).
+category:
+  id: ai
+  name: Artificial intelligence
+
+distill:
+  model: claude-opus-5-5
+  effort: high            # low | medium | high | xhigh | max
+  max_papers_per_run: 6   # cost guard: roughly $0.20-0.40 per paper on Opus 5.5
+  max_videos_per_run: 1
+  min_score: 1.0          # papers below this buzz score are left on the radar
+  max_age_days: 21        # ignore candidates older than this
+
+# Your interests. Matching papers get a score boost, so arXiv papers with no
+# social buzz yet can still reach you. Case-insensitive substring match on title + abstract.
+interests:
+  boost: 1.5
+  keywords:
+    - agent
+    - reasoning
+    - retrieval
+    - fine-tuning
+    - small language model
+    - inference efficiency
+    - interpretability
+
+sources:
+  huggingface:            # Hugging Face Daily Papers: community-upvoted, all AI
+    enabled: true
+    days: 3
+  arxiv:                  # the raw firehose, used for metadata + interest matching
+    enabled: true
+    categories: [cs.AI, cs.LG, cs.CL, cs.CV, cs.RO, cs.MA, stat.ML]
+    max_results: 200
+  hackernews:             # arXiv links that hit Hacker News
+    enabled: true
+    min_points: 25
+    days: 4
+  x:                      # X (Twitter). Needs X_BEARER_TOKEN in the environment.
+    enabled: true
+    days: 4
+    handles:
+      - _akhaliq
+      - arankomatsuzaki
+      - omarsar0
+      - rasbt
+      - karpathy
+      - ylecun
+      - AndrewYNg
+      - JeffDean
+      - hardmaru
+      - lilianweng
+      - srush_nlp
+      - chelseabfinn
+      - polynoamial
+      - DrJimFan
+      - natolambert
+      - jxmnop
+      - Thom_Wolf
+      - sebastienbubeck
+  bluesky:                # Bluesky: free public API, many researchers post papers here
+    enabled: true
+    days: 4
+    handles:
+      - natolambert.bsky.social
+      - rasbt.bsky.social
+      - hardmaru.bsky.social
+      - simonwillison.net
+      - melaniemitchell.bsky.social
+      - yann-lecun.bsky.social
+      - thomwolf.bsky.social
+      - jxmnop.bsky.social
+      - karpathy.bsky.social
+  youtube:                # new videos -> transcript -> article
+    enabled: true
+    days: 7
+    channels:
+      - {name: Andrej Karpathy, id: UCXUPKJO5MZQN11PqgIvyuvQ}
+      - {name: Yannic Kilcher, id: UCZHmQk67mSJgfCCTn7xBfew}
+      - {name: Two Minute Papers, id: UCbfYPyITQ-7l4upoX8nvctg}
+      - {name: AI Explained, id: UCNJ1Ymd5yFuUPtn21xtRbbw}
+      - {name: Machine Learning Street Talk, id: UCMLtBahI5DMrt0NPvDSoIRQ}
+      - {name: Dwarkesh Patel, id: UCXl4i9dYBrFOabk0xGmbkRA}
+      - {name: 3Blue1Brown, id: UCYO_jab_esuFRV4b17AJtAw}

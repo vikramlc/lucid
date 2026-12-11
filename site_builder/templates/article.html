@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}{{ a.headline }}{% endblock %}
+{% block desc %}{{ a.tldr|striptags }}{% endblock %}
+{% block bodyclass %}article{% endblock %}
+{% block bodyattrs %}data-slug="{{ a.slug }}"{% endblock %}
+{% block main %}
+{% set src = a.source %}
+{% set b = a.build %}
+<div class="progress" aria-hidden="true"><span id="progress"></span></div>
+
+<section class="band art-head">
+  <div class="wrap head-grid">
+    <div class="head-text">
+      <p class="kicker"><span class="dot"></span>{{ 'Video' if a.kind == 'video' else 'Paper' }} · {{ a.tags|join(' · ') }}</p>
+      <h1>{{ a.headline }}</h1>
+      <p class="dek">{{ a.one_liner }}</p>
+      <p class="meta">{{ a.minutes }} min read · {{ a.difficulty|capitalize }} · Seen {{ a.date|nice_date }}{% if a.buzz %} · {{ a.buzz|join(' · ') }}{% endif %}</p>
+      <div class="head-actions">
+        <button type="button" class="btn save" data-slug="{{ a.slug }}" aria-pressed="false">Save</button>
+        {% for label, url in a.links %}<a class="btn ghost" href="{{ url }}" rel="noopener">{{ label }}</a>{% endfor %}
+      </div>
+    </div>
+    <div class="cover big" data-seed="{{ a.slug }}" data-tags="{{ a.tags|join(',') }}" role="img" aria-label="Generated cover art"></div>
+  </div>
+</section>
+
+<nav class="toc band" aria-label="Sections">
+  <div class="wrap scroll">
+    <a href="#tldr">TL;DR</a><a href="#simply">Simply put</a><a href="#why">Why it matters</a><a href="#ideas">Key ideas</a><a href="#example">Example</a><a href="#how">How it works</a>{% if a.results %}<a href="#results">Results</a>{% endif %}{% if b.kind != 'none' %}<a href="#build">{{ 'Build it' if b.kind == 'from_scratch' else 'Use it' }}</a>{% endif %}{% if a.key_moments %}<a href="#moments">Key moments</a>{% endif %}<a href="#limits">Limits</a><a href="#glossary">Glossary</a><a href="#quiz">Quiz</a>
+  </div>
+</nav>
+
+<div class="band body-band">
+  <div class="wrap body-grid">
+    <article class="prose">
+      <section id="tldr" class="tldr">
+        <h2>TL;DR</h2>
+        {{ a.tldr|md }}
+      </section>
+
+      <section id="simply">
+        <h2>Simply put</h2>
+        {{ a.eli12|md }}
+      </section>
+
+      <section id="why" class="two">
+        <div>
+          <h2>The problem</h2>
+          {{ a.the_problem|md }}
+        </div>
+        <div>
+          <h2>Why it matters</h2>
+          {{ a.why_it_matters|md }}
+        </div>
+      </section>
+
+      <section id="ideas">
+        <h2>Key ideas</h2>
+        <div class="ideas">
+          {% for i in a.key_ideas %}
+          <div class="idea">
+            <h3>{{ i.title|mdi }}</h3>
+            {{ i.explanation|md }}
+            <div class="analogy"><span>Think of it like this</span>{{ i.analogy|md }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section id="example" class="panel">
+        <h2>Worked example: {{ a.worked_example.title|mdi }}</h2>
+        {{ a.worked_example.body|md }}
+      </section>
+
+      <section id="how">
+        <h2>How it works</h2>
+        <ol class="steps">
+          {% for s in a.how_it_works %}
+          <li><h3>{{ s.step|mdi }}</h3>{{ s.detail|md }}</li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      {% if a.results %}
+      <section id="results">
+        <h2>What they found</h2>
+        <div class="results">
+          {% for r in a.results %}
+          <div class="result"><p class="finding">{{ r.finding|mdi }}</p><div class="means">{{ r.what_it_means|md }}</div></div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+
+      {% if b.kind != 'none' %}
+      <section id="build" class="build">
+        <h2>{{ 'Build it from scratch' if b.kind == 'from_scratch' else 'Use it in your own work' }}</h2>
+        {{ b.summary|md }}
+        <dl class="facts">
+          {% if b.time_estimate %}<div><dt>Time</dt><dd>{{ b.time_estimate }}</dd></div>{% endif %}
+          {% if b.compute %}<div><dt>Hardware</dt><dd>{{ b.compute|mdi }}</dd></div>{% endif %}
+        </dl>
+        {% if b.prerequisites %}
+        <h3>Before you start</h3>
+        <ul class="checks">{% for p in b.prerequisites %}<li>{{ p|mdi }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% for s in b.steps %}
+        <div class="bstep">
+          <h3><span class="stepn">Step {{ loop.index }}</span> {{ s.title|mdi }}</h3>
+          {{ s.explanation|md }}
+          {% if s.code %}
+          <div class="codebox">
+            <div class="codebar"><span>{{ s.language or 'code' }}</span><button type="button" class="copy">Copy</button></div>
+            <pre class="code"><code>{{ s.code|code(s.language) }}</code></pre>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% if b.pitfalls %}
+        <h3>Watch out for</h3>
+        <ul>{% for p in b.pitfalls %}<li>{{ p|mdi }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if b.how_to_check %}
+        <div class="panel check"><h3>How to know it works</h3>{{ b.how_to_check|md }}</div>
+        {% endif %}
+      </section>
+      {% elif b.summary %}
+      <section id="build" class="build">
+        <h2>Nothing to build here</h2>
+        {{ b.summary|md }}
+      </section>
+      {% endif %}
+
+      {% if a.key_moments %}
+      <section id="moments">
+        <h2>Key moments in the video</h2>
+        <ul class="moments">
+          {% for m in a.key_moments %}
+          {% set parts = m.time.split(':')|reverse|list %}
+          {% set secs = (parts[0]|int) + (parts[1]|int if parts|length > 1 else 0) * 60 + (parts[2]|int if parts|length > 2 else 0) * 3600 %}
+          <li><a href="https://www.youtube.com/watch?v={{ src.video_id }}&amp;t={{ secs }}s" rel="noopener">{{ m.time }}</a> {{ m.label|mdi }}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+
+      <section id="limits">
+        <h2>Limits and open questions</h2>
+        <ul>{% for l in a.limitations %}<li>{{ l|mdi }}</li>{% endfor %}</ul>
+      </section>
+
+      <section id="glossary">
+        <h2>Glossary</h2>
+        <dl class="gloss">
+          {% for g in a.glossary %}<div><dt>{{ g.term }}</dt><dd>{{ g.definition|mdi }}</dd></div>{% endfor %}
+        </dl>
+      </section>
+
+      <section id="quiz" class="quiz">
+        <h2>Check your understanding</h2>
+        {% for q in a.quiz %}
+        {% set qi = loop.index0 %}
+        <fieldset class="q" data-answer="{{ q.answer_index }}">
+          <legend>{{ q.question|mdi }}</legend>
+          {% for o in q.options %}<button type="button" class="opt" data-i="{{ loop.index0 }}" id="q{{ qi }}o{{ loop.index0 }}">{{ o|mdi }}</button>{% endfor %}
+          <div class="explain" hidden>{{ q.explanation|md }}</div>
+        </fieldset>
+        {% endfor %}
+        <p id="quizscore" class="status" aria-live="polite"></p>
+      </section>
+    </article>
+
+    <aside class="side">
+      <div class="take v-{{ a.verdict.level }}">
+        <p class="take-label">Our take</p>
+        <p class="take-level">{{ a.verdict_label }}</p>
+        {{ a.verdict.take|md }}
+      </div>
+      <div class="sidebox">
+        <h2>The original</h2>
+        <p class="orig">{{ src.title }}</p>
+        <p class="muted">{{ src.channel or (src.authors[:4]|join(', ')) }}{% if not src.channel and src.authors|length > 4 %} and {{ src.authors|length - 4 }} more{% endif %}</p>
+        <p class="muted">Published {{ src.published|nice_date }}</p>
+        <p class="links">{% for label, url in a.links %}<a href="{{ url }}" rel="noopener">{{ label }}</a>{% endfor %}</p>
+      </div>
+      {% if a.who_should_read %}
+      <div class="sidebox">
+        <h2>Who it's for</h2>
+        <ul>{% for w in a.who_should_read %}<li>{{ w|mdi }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+      {% if a.learn_first %}
+      <div class="sidebox">
+        <h2>Learn these first</h2>
+        <ul class="learn">{% for l in a.learn_first %}<li><strong>{{ l.concept }}</strong> {{ l.why|mdi }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+      {% if a.mentions %}
+      <div class="sidebox">
+        <h2>Who's talking about it</h2>
+        <ul class="mentions">
+          {% for m in a.mentions %}<li><a href="{{ m.url }}" rel="noopener">{{ m.who }}</a>{% if m.text %} <span class="muted">{{ m.text|truncate(110) }}</span>{% endif %}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+
+<section class="band credits">
+  <div class="wrap">
+    <p class="muted">Distilled by Claude ({{ a.model }}) on {{ a.distilled_at[:10]|nice_date }} from {{ {'html': 'the full paper text', 'pdf': 'the full paper PDF', 'transcript': 'the video transcript', 'abstract': 'the abstract only'}[a.basis] }}.{% if a.relevance_note %} {{ a.relevance_note }}{% endif %} Spotted a mistake? The original is linked above and is always the final word.</p>
+  </div>
+</section>
+
+{% if related %}
+<section class="band more">
+  <div class="wrap">
+    <h2>Related reading</h2>
+    <div class="cards3">
+      {% for r in related %}
+      <a class="mini" href="{{ r.slug }}.html">
+        <div class="cover" data-seed="{{ r.slug }}" data-tags="{{ r.tags|join(',') }}"></div>
+        <span class="strip-tag">{{ r.tags[0] }}</span>
+        <span class="strip-title">{{ r.headline }}</span>
+        <span class="strip-meta">{{ r.minutes }} min · {{ r.verdict_label }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="pager">{% if newer %}<a href="{{ newer.slug }}.html">← Newer: {{ newer.headline }}</a>{% endif %}{% if older %}<a href="{{ older.slug }}.html">Older: {{ older.headline }} →</a>{% endif %}</p>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

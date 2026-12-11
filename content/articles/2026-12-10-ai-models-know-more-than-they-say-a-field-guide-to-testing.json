@@ -1,0 +1,333 @@
+{
+  "is_relevant": true,
+  "relevance_note": "The full text of this long survey was available. It runs no new experiments: every number quoted here comes from a study it reviews, and the build section is our own toy illustration of the tests it recommends, not code from the paper.",
+  "headline": "AI models know more than they say: a field guide to testing what's hidden inside",
+  "one_liner": "An AI model might flub \"Where was Marie Curie born?\" yet complete \"Marie Curie was born in the city of...\" with Warsaw. This survey sets out what each kind of test can and can't prove about what a model really knows.",
+  "tldr": "Large AI models often hold knowledge they don't reliably express. Rephrase a question and a wrong answer can turn right, and a small \"probe\" can read the correct answer out of the model's internal activity even when its reply is wrong. This survey of hundreds of studies defines this *latent knowledge* and sorts the methods for finding it, coaxing it out, and moving it between models. For every claimed improvement it asks one hard question: did the model use knowledge it already had, or did the test itself supply the answer? It offers a framework and a checklist, not a new result.",
+  "eli12": "Imagine a classmate who freezes when the teacher asks \"Where was Marie Curie born?\" but instantly fills in the blank \"Marie Curie was born in ___\" with \"Warsaw\". Do they know it? Sort of. The knowledge is in there, but it only comes out under certain conditions. Researchers call this *latent* (hidden) knowledge, and big AI models show it too.\n\nThis paper is a handbook for detectives trying to prove what's hidden. You can try different wordings, but you mustn't slip in hints like \"it's in Poland\". You can peek at the classmate's scribbled notes, which is what a \"probe\" does when it reads the AI's internal numbers. But finding \"Warsaw\" in the notes doesn't prove they used the notes to answer. To check that, you cover the note and see whether the answer changes. The big lesson is that each test proves something different, so always say exactly which test you ran.",
+  "the_problem": "Many research communities say a model \"knows\" something, but they observe very different things. Probing studies read information out of hidden states. Mechanistic interpretability traces which computations produce an answer. Work on eliciting latent knowledge asks whether a model honestly reports its own internal judgment. Model-merging and evaluation work measures scores. Each kind of evidence can mislead on its own:\n\n- **A wrong answer can underestimate the model.** Rewording a question can turn a miss into a hit, so testing one phrasing undercounts what the model can recall.\n- **A right answer can hide the wrong reason.** A vision-language model might answer \"the cup is left of the book\" because it looked at the image, or because it habitually puts cups on the left.\n- **A probe can learn the task by itself.** A readout trained with labels can score well even on random labels.\n- **An intervention can mislead too.** It can make the model behave as predicted by switching on a pathway the unmodified model never used.\n- **Gains can come from hints.** Better prompts, readouts or donor models can raise accuracy by supplying information, not by unlocking what the model already had.\n\nUntil now there was no shared vocabulary for saying exactly which claim a given experiment supports.",
+  "why_it_matters": "- **People who evaluate models** learn why a single wording underestimates recall and why one-shot accuracy overstates how stable an answer is. They also learn to count, question by question, which answers were gained and which were lost, instead of reporting only the net score.\n- **Engineers who steer, edit, merge, distill or compress models** get a checklist. Was the gain tested on new inputs? Does the system still need the donor model when it runs? Which previously correct answers were lost, and what does it cost per request?\n- **Safety and reliability work** benefits from internal signals that flag likely errors or unstable answers, with a warning: these signals only count once they are checked against independently verified answers.\n- **Anyone reading headlines** like \"the AI secretly knows X\" can now ask the right follow-up: was that shown by rewording, by a probe, or by an intervention? Each supports a different claim.",
+  "key_ideas": [
+    {
+      "title": "Knowledge is \"latent\" only relative to how you ask",
+      "explanation": "The authors define latent knowledge as information a model learned earlier whose expression or use is limited under specified task and access conditions. Those conditions include the model checkpoint, the task and scoring rule, the inputs and context, the interface (a generated answer versus a readout of hidden states), and the budget of samples, reasoning steps, supervision and compute. Change any of these and the same fact can switch from hidden to visible, so a failure under one condition doesn't prove the knowledge is absent.",
+      "analogy": "Someone who can walk you to the station but can't give directions over the phone. Ask them one way and they fail; ask another way and the knowledge shows. (The paper uses a similar route-finding picture.)"
+    },
+    {
+      "title": "Readable is not the same as used",
+      "explanation": "There are three levels of evidence. Behavioural comparisons show *when* answers change. Probes show that information is *readable* from hidden states. Interventions (removing, restoring, swapping or steering an internal signal, alongside a matched control) test whether the model *uses* it to decide. Even interventions need care: knocking out one route can recruit a backup, and an edit can work by activating a pathway the unmodified model never used.",
+      "analogy": "Finding the answer written in a student's notebook doesn't prove they looked at it during the exam. Covering that page and watching whether their answer changes is a much stronger test."
+    },
+    {
+      "title": "Always ask where the improvement's information came from",
+      "explanation": "The survey names three sources of an improvement. A prompt may cue knowledge the model already had. A supervised readout may learn part of the task from its own labels. A donor model may supply a clue about the specific item. All three can turn a wrong answer right, but only the first is evidence that hidden knowledge was unlocked.",
+      "analogy": "A quiz where the teacher whispers \"it's in Poland\". The student gets it right, but you've learned more about the whisper than about the student."
+    },
+    {
+      "title": "Judge knowledge transfer from the receiving model's side",
+      "explanation": "When knowledge moves between models (merging, distillation, stitching, activation transfer), the survey asks three questions. Does the receiving model do better on *new* inputs? Does it still need the donor model when it runs? Which of its original skills survive? A combined system can be impressive while the receiving model alone has learned nothing reusable.",
+      "analogy": "A student who aces homework with a tutor sitting beside them. The real test is what happens when the tutor leaves, and whether they forgot their French while cramming maths."
+    },
+    {
+      "title": "Score individual items, not just averages",
+      "explanation": "Compare the same questions before and after any change. If `G` answers flip from wrong to right and `L` flip from right to wrong out of `N`, the net change is `(G - L) / N`. Retention is the share of previously correct items that are still correct. Keep all paraphrases of a fact on the same side of a train/test split, and watch the margin by which the right answer wins, not just whether it wins.",
+      "analogy": "A football team's goal difference can look the same whether they won 1-0 or 6-5. You need both columns to know what happened."
+    }
+  ],
+  "worked_example": {
+    "title": "Auditing a model's knowledge of birthplaces (illustrative numbers)",
+    "body": "*The numbers below are invented to illustrate the survey's recipe. They are not results from the paper.*\n\n1. **Fix the conditions.** Use one model checkpoint and 1,000 famous people. Score answers against a reference list of birth cities (accepting aliases such as \"Warszawa\"). Allow one answer per question and no web search.\n2. **Matched comparison.** The direct question \"Where was Marie Curie born?\" gets 600/1,000 right. The completion \"Marie Curie was born in the city of\" gets 640/1,000. Comparing person by person, 90 answers flip from wrong to right (`G = 90`) and 50 flip from right to wrong (`L = 50`). The net change, `(90 - 50) / 1000`, is +4 points, which hides 140 flips. Also check that the completion doesn't add clues; mentioning Poland, for example, would narrow the options.\n3. **Readout.** Take the 400 people the model missed under the direct question. A linear probe trained on *other* people's hidden states picks the right city from four candidates for 220 of them (55%). A baseline that sees only the person's name scores about 25%, and a probe trained on shuffled labels does no better than chance. So the right city was readable in many of the failed runs.\n4. **Intervention.** Erase the direction the probe uses, and the model's answers barely change: that signal was readable but didn't drive the answer. Erase a different site, found by activation patching, and accuracy drops, while erasing a random site of the same size changes little. That is evidence about *use*.\n5. **Elicitation, with accounting.** A fix that routes the signal to where the answer is formed lifts accuracy from 60% to 70%, with 130 gains and 30 losses. Retention is 570/600 = 95%. The fix added no information about any particular person, so the gain counts as better access to knowledge the model already had. A fix that pasted in the city name from a biography would only show that the model can copy an answer it was given."
+  },
+  "how_it_works": [
+    {
+      "step": "Write down the access conditions",
+      "detail": "Specify the model and checkpoint, the task and scoring rule, the inputs and context, the interface (a generated answer or a readout of hidden states), and the budget of samples, reasoning steps, supervision and compute. A claim about latent knowledge only holds relative to these."
+    },
+    {
+      "step": "Compare behaviour under matched conditions",
+      "detail": "Vary one thing (wording, language, modality or reasoning budget) while keeping the clues equivalent. Count, item by item, which answers are recovered and which are lost. A failed recall only underestimates the model if another equally informative condition recovers the fact."
+    },
+    {
+      "step": "Read the hidden states of failed attempts",
+      "detail": "Use a readout: a supervised probe, a label-free method like contrast-consistent search, a vocabulary lens, Patchscopes or sparse-autoencoder features. Then add controls: a question-only baseline, control or shuffled labels to measure what the probe learns by itself, and held-out people or facts with all paraphrases kept in the same split. Include cases where the target and a correlated cue disagree, so you know which one the probe tracks."
+    },
+    {
+      "step": "Intervene to test whether the model uses the signal",
+      "detail": "Ablation tests whether a component is necessary. Activation patching (restoring a clean state into a disrupted run) tests whether it is sufficient. Counterfactual swaps test specificity, and steering tests controllability. Compare against matched control sites, check that unrelated answers stay stable, watch for backup paths and dormant pathways, and count every example examined, including those with no clean circuit."
+    },
+    {
+      "step": "Elicit, read out or transfer, and track the information source",
+      "detail": "Options include prompting and decoding, trained readout heads on frozen features, activation steering, routing control, training, and transfer or merging between models. For each, record what information it supplies. For transfer, separate cueing of known facts, item-specific clues, and capabilities that work on new inputs without the donor."
+    },
+    {
+      "step": "Evaluate at the right level and price it",
+      "detail": "There are three levels. **Item:** is a fact available across conditions, and how stable is its internal support (for example answer margins and representation drift)? **Response:** does an internal score flag wrong answers, checked against verified answers? **Model:** does an internal indicator predict benchmark performance for model families it wasn't fitted on? Then report gains, losses, retention and cost, with average cost per request as `C_setup / Q + C_serve` over `Q` requests."
+    }
+  ],
+  "results": [
+    {
+      "finding": "Rewording alone changes what a model seems to know. With BERT-base's weights fixed, selecting among paraphrased prompts raised micro-averaged factual accuracy on the LAMA probe from 31.1% to 34.1%. An optimized combination of mined and manual prompts reached 39.6%.",
+      "what_it_means": "One test question can underestimate what a model can recall. The gain says nothing about where the fact is stored."
+    },
+    {
+      "finding": "Hidden states can hold what answers miss. In a spatial-reasoning study, a linear probe identified vertical direction with 94.1% accuracy while the model answered correctly on 58.5% of trials. Yet the model's directional bias persisted when the image was removed.",
+      "what_it_means": "Information can be readable inside a model without being what drives its answer. This is the gap the survey is about."
+    },
+    {
+      "finding": "Probes can learn the task by themselves. A probe with one hidden layer on frozen ELMo representations scored 97.3% on real part-of-speech tags and 92.8% on random labels.",
+      "what_it_means": "A high probe score alone doesn't prove the model encodes the property. You need controls for what the probe learned from its own labels."
+    },
+    {
+      "finding": "Detecting a concept is not the same as steering it. On AxBench with Gemma 2 models (2 and 9 billion parameters), a simple difference of class means was among the best concept detectors. For controlling generated text, plain prompting beat the existing steering methods compared.",
+      "what_it_means": "A good concept detector inside a model is not automatically a good control knob."
+    },
+    {
+      "finding": "Where the information came from matters. A research report, Plato's Key, found 1,463 facts the recipient model missed on direct prompts but could recover or recognize in other ways. Swapping in an aligned donor state recovered 267 of them (18%), against at most 1.1% under controls. In a separate experiment, one run of Llama-3.2-3B saw a landmark clue and another saw only the question. Transferring the clue run's final-token state raised country accuracy from 0% to 78%. There, the donor supplied new evidence about the item.",
+      "what_it_means": "Both transfers turn wrong answers right, but only the first is evidence that existing knowledge was cued rather than new information handed over."
+    },
+    {
+      "finding": "Combined systems may still lean on their donor. In CALM, a key-value model and an arithmetic model joined by a learned bridge solved 84.3% of held-out key-based expressions. Alone, they scored 0.7% and 0.0%.",
+      "what_it_means": "The pair combined skills on new inputs, but it is untested whether the recipient could do this without the donor running alongside it."
+    },
+    {
+      "finding": "Averages hide trade-offs when merging. On Japanese grade-school maths (MGSM-JA), an evolutionary search over merges scored 52.0% at 7B parameters, against 35.2% for an unoptimized 7B merge and 30.0% for the best single source. A 10B hybrid reached 55.2% but averaged 66.2 across nine Japanese tasks, versus 70.5 for the 7B merge. Separately, integrating fifteen sources with SuperAI cut mean MMLU accuracy across three host models from 50.9% to 45.9%.",
+      "what_it_means": "Which merged model is \"best\" depends on what you score. Always measure what was lost as well as what was gained."
+    },
+    {
+      "finding": "Right answers can be fragile. LLaVA-v1.5-7B answered 62.5% of MMBench development items correctly under every rotation of the answer options, 11.2 percentage points below its single-pass score. In MMStableBench, adding a margin-retention score raised the mean AUROC for spotting answer flips from 0.814 to 0.886.",
+      "what_it_means": "Consistency checks and internal margins reveal answers that are one nudge from flipping, which single-pass accuracy cannot show."
+    }
+  ],
+  "build": {
+    "kind": "use_it",
+    "summary": "This is a survey, so there's no single method to reimplement. What you can use today is its audit recipe for any claim that a model \"knows\" something: matched comparisons, probes with controls, interventions with matched controls, and item-by-item accounting of gains and losses. The six blocks below run that recipe end to end on a small NumPy stand-in for a model. We generate its hidden states ourselves, so we know the ground truth and can watch each test succeed or mislead. Every design choice in the toy is our assumption, not something the paper specifies: 64-dimensional states, a \"used\" and a \"dormant\" copy of each fact, and a habit of answering Paris. Run the blocks in order in one file or notebook; later blocks use names defined earlier. To do this on a real open model, collect final-token hidden states with Hugging Face transformers (`output_hidden_states=True`) for paired prompts such as \"Where was X born?\" and \"X was born in the city of\". Check the answers against a reference list, fit the same probe with people (not rows) split between training and test sets, and replace the toy's matrix edits with forward hooks that remove, patch or add directions at a chosen layer.",
+    "time_estimate": "An afternoon for the toy; a weekend to repeat it on a small open model",
+    "prerequisites": [
+      "Python 3 and NumPy",
+      "Basic linear algebra (dot products, orthogonal projections)",
+      "Logistic regression",
+      "For the real-model version: PyTorch, Hugging Face transformers and a small open model"
+    ],
+    "compute": "Toy: any laptop CPU; all six blocks run in about a second. Real-model version: collecting activations and running hooks on a small open model (hundreds of millions to a few billion parameters) fits on a laptop or a single consumer GPU. Many studies in the survey used models with billions of parameters.",
+    "steps": [
+      {
+        "title": "Build a stand-in model whose secrets you know",
+        "explanation": "Each person gets a true birth city and a \"strength\" (how firmly the fact was learned). Their hidden state contains the city in two places. The USED directions are read by the answer head. The DORMANT directions also store the city, but nothing reads them. On top sit a name signal, a wording style and noise. The answer head adds a habit of saying \"Paris\". Our assumption, mirroring the survey's birthplace example: the direct question routes only half as much of the fact to the answer head as the sentence completion does. In our run, person 3 (truly Warsaw) gets \"Paris\" when asked directly and \"Warsaw\" as a completion.",
+        "language": "python",
+        "code": "import numpy as np\n\nrng = np.random.default_rng(0)\nCITIES = [\"Paris\", \"Warsaw\", \"Vienna\", \"Rome\"]\nK, D, N = len(CITIES), 64, 1200            # cities, hidden size, people\n\n# Carve a 64-D hidden space into orthogonal regions (a big simplification of a real model).\nQ, _ = np.linalg.qr(rng.normal(size=(D, D)))\nUSED = Q[:, :K].T             # 4 directions the answer head reads\nDORMANT = Q[:, K:2 * K].T     # 4 directions that ALSO store the city, but nothing reads them\nREST = Q[:, 2 * K:].T         # everything else: who the person is, wording style, ...\n\ncity = rng.integers(0, K, size=N)              # ground truth from an independent reference\nstrength = rng.uniform(0.2, 1.6, size=N)       # how firmly each fact was learned\nname = rng.normal(size=(N, D - 2 * K)) @ REST  # person-specific \"who is this\" signal\nGAIN = {\"direct\": 0.5, \"completion\": 1.0}      # how much of the fact each wording routes to the head\nSTYLE = {w: 0.5 * rng.normal(size=D - 2 * K) @ REST for w in GAIN}\nPRIOR = np.array([0.9, 0.0, 0.0, 0.0])         # a habit: the model likes to say \"Paris\"\n\ndef hidden(wording, seed):\n    \"\"\"Final-token hidden state for every person under one wording of the question.\"\"\"\n    noise = np.random.default_rng(seed).normal(scale=0.5, size=(N, D))\n    return (GAIN[wording] * strength[:, None] * USED[city]\n            + strength[:, None] * DORMANT[city]\n            + name + STYLE[wording] + noise)\n\ndef answer(H):\n    \"\"\"The model's output head: read the USED directions, add the Paris habit, pick the top city.\"\"\"\n    return np.argmax(H @ USED.T + PRIOR, axis=1)\n\nH_direct = hidden(\"direct\", seed=1)        # \"Where was X born?\"\nH_compl = hidden(\"completion\", seed=2)     # \"X was born in the city of ...\"\ni = np.where((answer(H_direct) != city) & (answer(H_compl) == city) & (city == 1))[0][0]\nprint(f\"person {i}: truth={CITIES[city[i]]}, direct answer={CITIES[answer(H_direct)[i]]}, \"\n      f\"completion answer={CITIES[answer(H_compl)[i]]}\")"
+      },
+      {
+        "title": "Matched comparison, counted item by item",
+        "explanation": "Both wordings carry the same clues (neither names a country), so a difference reflects access rather than added information. Count gains `G` and losses `L` per person; the survey's net change is `(G - L) / N`. In our run, direct accuracy is 41.7% and completion 61.2%, with G=324 and L=90. The net +19.5% hides 414 flips in total.",
+        "language": "python",
+        "code": "ok_dir = answer(H_direct) == city\nok_com = answer(H_compl) == city\nG = int(np.sum(~ok_dir & ok_com))   # wrong when asked directly, right as a completion\nL = int(np.sum(ok_dir & ~ok_com))   # right when asked directly, wrong as a completion\nprint(f\"accuracy: direct {ok_dir.mean():.1%}, completion {ok_com.mean():.1%}\")\nprint(f\"gains G={G}, losses L={L}, net change (G - L) / N = {(G - L) / N:+.1%}\")"
+      },
+      {
+        "title": "Probe the failed attempts, with controls",
+        "explanation": "We train a linear (softmax) probe on half the people and test it on the other half. On the 353 held-out people the model answered wrongly, it still recovers the right city 64.6% of the time. Chance is 25%, and both controls the survey recommends land at 26.5%: a probe trained on shuffled labels, and a baseline that sees only the name signal. In this toy the name carries no city information by design. In a real model, the name-only baseline is what catches probes that simply memorize famous names.",
+        "language": "python",
+        "code": "def fit_softmax_probe(X, y, epochs=300, lr=0.5, l2=1e-3):\n    \"\"\"Multinomial logistic regression trained with plain gradient descent.\"\"\"\n    mu, sd = X.mean(0), X.std(0) + 1e-8\n    Z = (X - mu) / sd\n    W, b, Y = np.zeros((X.shape[1], K)), np.zeros(K), np.eye(K)[y]\n    for _ in range(epochs):\n        S = Z @ W + b\n        P = np.exp(S - S.max(1, keepdims=True))\n        P /= P.sum(1, keepdims=True)\n        W -= lr * (Z.T @ (P - Y) / len(y) + l2 * W)\n        b -= lr * (P - Y).mean(0)\n    return lambda Xn: np.argmax(((Xn - mu) / sd) @ W + b, axis=1)\n\norder = rng.permutation(N)\ntrain, test = order[: N // 2], order[N // 2:]      # split by PERSON\nprobe = fit_softmax_probe(H_direct[train], city[train])\npred = probe(H_direct[test])\nfailed = ~ok_dir[test]                              # people the model itself got wrong\nprint(f\"probe on held-out people:              {(pred == city[test]).mean():.1%}\")\nprint(f\"probe on the {failed.sum()} the model got wrong: \"\n      f\"{(pred[failed] == city[test][failed]).mean():.1%}\")\n\nctrl = fit_softmax_probe(H_direct[train], rng.permutation(city[train]))  # labels shuffled\nprint(f\"control, shuffled training labels:     {(ctrl(H_direct[test]) == city[test]).mean():.1%}\")\nqonly = fit_softmax_probe(name[train], city[train])  # sees who is asked about, not the model's processing\nprint(f\"control, name-only baseline:           {(qonly(name[test]) == city[test]).mean():.1%}\")"
+      },
+      {
+        "title": "Split by fact, not by row",
+        "explanation": "The survey insists that all paraphrases of a fact go in the same split. To show why, we use a high-capacity nearest-neighbour \"probe\" on four paraphrases per person. If rows are split at random, it finds the same person's other paraphrase and copies the label, scoring 90.2% in our run. Split by person, it scores 36.2%. Same probe, same data, a very different conclusion.",
+        "language": "python",
+        "code": "# Four paraphrases per person: two of each wording, each with fresh noise.\nviews = [H_direct, H_compl, hidden(\"direct\", seed=3), hidden(\"completion\", seed=4)]\nX = np.vstack(views)                                # one row per (person, paraphrase)\ny = np.tile(city, len(views))\npid = np.tile(np.arange(N), len(views))             # which person each row is about\n\ndef one_nn_accuracy(is_test):\n    \"\"\"A high-capacity 'probe': copy the label of the closest training row.\"\"\"\n    tr, te = np.where(~is_test)[0], np.where(is_test)[0]\n    d = (X[te] ** 2).sum(1)[:, None] + (X[tr] ** 2).sum(1)[None, :] - 2 * X[te] @ X[tr].T\n    return (y[tr][d.argmin(1)] == y[te]).mean()\n\nrow_split = rng.random(len(X)) < 0.5    # WRONG: a person's paraphrases land on both sides\nperson_split = np.isin(pid, test)       # RIGHT: all paraphrases of a person stay together\nprint(f\"1-NN probe, rows split at random: {one_nn_accuracy(row_split):.1%}\")\nprint(f\"1-NN probe, split by person:      {one_nn_accuracy(person_split):.1%}\")"
+      },
+      {
+        "title": "Readable vs used: remove a signal and compare with a matched control",
+        "explanation": "Removing the DORMANT directions leaves the model's accuracy exactly unchanged (41.2%) while a refitted probe falls from 72.7% to 43.8%. The signal was readable but not used. Removing the USED directions collapses the model to always answering Paris (26.0%), yet the probe still reads the city (70.8%). A random 4-D subspace is the matched control and changes much less. This is the survey's core warning in miniature: probe accuracy alone cannot tell you which signal drives the answer.",
+        "language": "python",
+        "code": "def project_out(H, B):\n    \"\"\"Remove the subspace spanned by the orthonormal rows of B from every hidden state.\"\"\"\n    return H - (H @ B.T) @ B\n\nRAND = np.linalg.qr(rng.normal(size=(D, K)))[0].T   # matched control: a random 4-D subspace\nfor label, B in [(\"nothing\", None), (\"DORMANT\", DORMANT), (\"USED\", USED), (\"random 4-D\", RAND)]:\n    Hx = H_direct if B is None else project_out(H_direct, B)\n    model_acc = (answer(Hx) == city)[test].mean()\n    probe_acc = (fit_softmax_probe(Hx[train], city[train])(Hx[test]) == city[test]).mean()\n    print(f\"remove {label:10s} -> model accuracy {model_acc:.1%} | refitted probe accuracy {probe_acc:.1%}\")"
+      },
+      {
+        "title": "Elicit, then account for gains, losses and the source of information",
+        "explanation": "We copy what the DORMANT directions hold into the USED directions with strength `lambda`, a routing fix in the spirit of the survey's information-flow interventions. Here we know the mapping because we built the toy. In a real model you would have to find it, and the survey warns that such edits can recruit pathways the model never used. In our run, `lambda=1` lifts accuracy from 41.2% to 70.3% with 185 gains, 10 losses and 96.0% retention. `lambda=4` reaches 77.2% but loses 23 previously correct answers (90.7% retention). Injecting the true city's direction scores 98.5%, but that is a hint, not latent knowledge. The external probe's 72.7% is the probe answering, not the model.",
+        "language": "python",
+        "code": "def route(H, lam):\n    \"\"\"Copy what the DORMANT directions store into the USED directions the head reads.\"\"\"\n    return H + lam * (H @ DORMANT.T) @ USED\n\nbase_ok = ok_dir[test]                              # C0: items right before the change\nfor lam in [0.0, 0.5, 1.0, 2.0, 4.0]:\n    new_ok = answer(route(H_direct, lam))[test] == city[test]\n    G = int(np.sum(~base_ok & new_ok))\n    L = int(np.sum(base_ok & ~new_ok))\n    retention = (base_ok & new_ok).sum() / base_ok.sum()   # |C0 and Cm| / |C0|\n    print(f\"lambda={lam:3.1f}: accuracy {new_ok.mean():.1%}, gains {G:3d}, losses {L:3d}, \"\n          f\"retention {retention:.1%}\")\n\ncheat = H_direct + 2.0 * USED[city]                 # injects the answer itself\nprint(f\"injecting the true city's direction: {(answer(cheat) == city)[test].mean():.1%} \"\n      f\"(a hint, not latent knowledge)\")\nprint(f\"external probe answering instead:    {(pred == city[test]).mean():.1%} \"\n      f\"(the probe answers, the model does not)\")"
+      }
+    ],
+    "pitfalls": [
+      "Adding clues while \"rephrasing\": if the new prompt names the country, the gain may come from fewer possible answers rather than better access.",
+      "Splitting paraphrases of the same fact across the training and test sets inflates probe accuracy (90.2% vs 36.2% in the toy).",
+      "Treating probe accuracy as proof the model uses the information. Test use with interventions against matched control sites.",
+      "Using a probe powerful enough to learn the task from its labels (one probe on ELMo features reached 92.8% on random labels). Always run control labels and a question-only baseline.",
+      "Reporting only net accuracy. Report gains, losses and retention on the same items.",
+      "Reading too much into ablations. A small effect can hide a backup path taking over, and an intervention that works may use a route the unmodified model never used.",
+      "Choosing layers or directions with the help of the correct answer. One back-patching study corrected 66% of Pythia-6.9B's initially incorrect two-hop cases, but only for at least one layer pair chosen using the answer, which leaves open how to pick layers for a new question.",
+      "Turning steering up too far. In the toy, raising `lambda` from 1 to 4 bought about 7 more points of accuracy but more than doubled the losses."
+    ],
+    "how_to_check": "In the toy you know the ground truth, so the checks are crisp. Removing DORMANT must leave the model's accuracy exactly unchanged while the probe drops. Removing USED must collapse the model to always answering Paris while the probe survives. The shuffled-label and name-only controls should sit near 25% (chance for four cities), and the person-split nearest-neighbour score should fall far below the row-split one. Changing the random seed should move the numbers by a few points without changing the pattern. On a real model, look for three things. Probe accuracy on held-out people should be well above both controls. Removing the candidate signal should hurt the target answer more than removing a random matched site, and should leave unrelated answers (such as a person's occupation) alone. Item-level gains and losses should add up exactly to the net accuracy change."
+  },
+  "limitations": [
+    "It is a survey and framework. It adds no new experiments, benchmark or tool of its own, and the numbers it cites often come from a single model or task.",
+    "Several tests it proposes are suggestions the authors have not run. Examples include the matched Marie Curie vs Pierre Curie donor test, \"elicitation learning\" for safety, and measuring how much a technician's reasoning reduces data needs.",
+    "Most of the recommended checks need white-box access to weights and activations, which closed, API-only models don't provide.",
+    "Several of the clearest demonstrations come from small or older models (BERT-base, ELMo, GPT-2 Small, Othello-GPT) or narrow tasks. The authors themselves note that rankings such as AxBench's may depend on the model, concepts and scoring rule.",
+    "Because the definition is deliberately relative to conditions, there is no single \"latent knowledge score\" to report. That is honest, but it makes comparisons across papers laborious.",
+    "It is dense and very broad (references to roughly 480 works, covering material up to early December 2026, including preprints and research reports, not only peer-reviewed papers). It also gives little guidance on which tests to prioritize when time or compute is limited."
+  ],
+  "glossary": [
+    {
+      "term": "Latent knowledge",
+      "definition": "Information a model learned earlier but can't always express or use, depending on how and under what conditions it is asked."
+    },
+    {
+      "term": "Access conditions",
+      "definition": "The full setup of a test: model checkpoint, task and scoring rule, inputs and context, interface (answer or internal readout) and compute or sample budget."
+    },
+    {
+      "term": "Hidden state",
+      "definition": "The list of numbers a model computes at a given layer and word position while processing its input."
+    },
+    {
+      "term": "Probe (readout)",
+      "definition": "A small model, often linear, trained to predict a property such as the correct city from a model's hidden states."
+    },
+    {
+      "term": "Control task",
+      "definition": "Training the same probe on random or shuffled labels to measure how much it can learn by itself, independent of the model."
+    },
+    {
+      "term": "Intervention",
+      "definition": "Deliberately changing a model's internal state, weights or computational path (removing, restoring, swapping or adding a signal) and measuring the effect on its output."
+    },
+    {
+      "term": "Activation patching",
+      "definition": "Copying a hidden state from one run of a model into another run to see whether it restores or changes the answer."
+    },
+    {
+      "term": "Steering vector",
+      "definition": "A direction added to a model's hidden states to push its behaviour, scaled by a strength setting."
+    },
+    {
+      "term": "Model merging",
+      "definition": "Combining the weights of several fine-tuned models into one model, for example by averaging their updates."
+    },
+    {
+      "term": "Retention",
+      "definition": "The share of items a model answered correctly before a change that it still answers correctly afterwards."
+    }
+  ],
+  "quiz": [
+    {
+      "question": "A probe reads the correct city from a model's hidden states on runs where the model itself answered wrongly. What has this shown?",
+      "options": [
+        "The model used that information but made a slip when writing the answer",
+        "The model has been proven to know the fact under every way of asking",
+        "The city was readable by that probe under those conditions; whether the model uses it needs an intervention test",
+        "Nothing, because probes always overfit"
+      ],
+      "answer_index": 2,
+      "explanation": "A probe shows information is readable, and only once controls rule out the probe learning the task by itself. To show the model uses it, you change the signal (with a matched control) and see whether the answer changes as predicted. In the toy, removing the DORMANT directions wrecked the probe but left the model's answers untouched."
+    },
+    {
+      "question": "After switching to a new prompt template, accuracy on the same 1,000 questions goes from 60% to 62%. Following the survey, what should you report?",
+      "options": [
+        "How many answers flipped from wrong to right and from right to wrong, and whether the new template adds clues",
+        "Only the +2-point net gain, since that is the overall effect",
+        "Nothing, since a 2-point change is just noise",
+        "The model's average confidence on the new template"
+      ],
+      "answer_index": 0,
+      "explanation": "The net change is `(G - L) / N`, so +2 points could be 20 gains and 0 losses, or 120 gains and 100 losses: very different stories. And if the new template mentions, say, the country, the gain may come from the added clue rather than from better access to what the model already knew."
+    },
+    {
+      "question": "Patching a donor model's internal state into a recipient turns many wrong answers right. Which extra test best shows the recipient gained a reusable capability rather than a one-off hint?",
+      "options": [
+        "Check that the two models have geometrically similar layers",
+        "Re-score the same patched questions with a stricter grader",
+        "Turn up the patch strength until accuracy stops rising",
+        "Test the recipient on new inputs without the donor running, and check which of its original skills survived"
+      ],
+      "answer_index": 3,
+      "explanation": "The survey judges transfer from the recipient's side: does it generalize to new inputs, does it still need the donor at inference, and what did it lose? Similar geometry doesn't guarantee usable transfer. Plato's Key found that picking layers by similarity gave 4.5% median transfer accuracy, against 41% when picking by the effect of swapping states."
+    }
+  ],
+  "verdict": {
+    "level": "notable",
+    "take": "A careful, unusually disciplined map of a sprawling field. Its real contribution is a vocabulary for what each experiment proves: information that is readable, information the model uses, and information the test supplied. It has no new results, and its controls demand white-box access and patience, but anyone claiming that a model \"secretly knows\" something should read Sections 3 and 6 first."
+  },
+  "tags": [
+    "Interpretability",
+    "Evaluation",
+    "LLMs",
+    "Multimodal"
+  ],
+  "difficulty": "intermediate",
+  "who_should_read": [
+    "Interpretability researchers and students who use probes, activation patching or steering",
+    "ML engineers who fine-tune, edit, merge, distill or compress models and need to know what was gained and lost",
+    "People who design benchmarks and model evaluations",
+    "Journalists and analysts weighing claims that a model \"secretly knows\" something"
+  ],
+  "learn_first": [
+    {
+      "concept": "Transformer hidden states (the residual stream)",
+      "why": "Every probe and intervention in the survey reads or edits these vectors."
+    },
+    {
+      "concept": "Linear probing with logistic regression",
+      "why": "It is the basic readout behind most \"the model encodes X\" claims, and the survey's controls are designed to check it."
+    },
+    {
+      "concept": "Activation patching and causal tracing (as in the ROME paper)",
+      "why": "They are the standard way to test whether an internal signal actually drives an answer."
+    },
+    {
+      "concept": "Model merging and task arithmetic",
+      "why": "You need them to follow the survey's sections on transferring and fusing knowledge between models."
+    }
+  ],
+  "key_moments": [],
+  "slug": "2026-12-10-ai-models-know-more-than-they-say-a-field-guide-to-testing",
+  "kind": "paper",
+  "date": "2026-12-10",
+  "distilled_at": "2026-12-11T15:51+00:00",
+  "model": "claude-opus-5-5",
+  "basis": "html",
+  "source": {
+    "key": "arxiv:2612.17246",
+    "title": "Understanding and Harnessing Latent Knowledge in Large Foundation Models",
+    "authors": [
+      "Fei Shen",
+      "Linrui Xu",
+      "Chuancheng Shi",
+      "Chenhang Cui",
+      "Yixin Xiang",
+      "Yue Feng",
+      "Shuyi Miao",
+      "Jian Yu",
+      "Xiaohao Liu",
+      "Jinhe Bi",
+      "Pengyang Shao",
+      "Yanpeng Sun",
+      "Xiaobo Xia",
+      "Tat-Seng Chua"
+    ],
+    "url": "https://arxiv.org/abs/2612.17246",
+    "published": "2026-12-10",
+    "code_url": "https://github.com/muzishen/Awesome-Latent-Knowledge",
+    "categories": [
+      "cs.CV"
+    ],
+    "channel": "",
+    "pdf_url": "https://arxiv.org/pdf/2612.17246",
+    "video_id": ""
+  },
+  "signals": {
+    "hf_upvotes": 80,
+    "hf_comments": 1
+  },
+  "mentions": [
+    {
+      "source": "huggingface",
+      "who": "Hugging Face Daily Papers",
+      "url": "https://huggingface.co/papers/2612.17246",
+      "text": "80 upvotes",
+      "date": "2026-12-11",
+      "weight": 80
+    }
+  ],
+  "score": 10.045
+}

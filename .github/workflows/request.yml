@@ -1,0 +1,79 @@
+name: Distill a requested paper
+
+# Open an issue with the label "distill" and an arXiv / Hugging Face / YouTube link
+# in the title or body. Only the repo owner and collaborators can trigger this,
+# so strangers can't spend your API credits.
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: lucid-publish
+  cancel-in-progress: false
+
+jobs:
+  distill:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'distill') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Distill
+        id: distill
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          YT_PROXY_URL: ${{ secrets.YT_PROXY_URL }}
+          ISSUE_TEXT: ${{ github.event.issue.title }} ${{ github.event.issue.body }}
+        run: python scripts/from_issue.py
+
+      - name: Save to the repo
+        run: |
+          git config user.name "lucid-bot"
+          git config user.email "lucid-bot@users.noreply.github.com"
+          git add content
+          git diff --cached --quiet || git commit -m "Requested: issue #${{ github.event.issue.number }}"
+          git push
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Reply on the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUGS: ${{ steps.distill.outputs.slugs }}
+          OUTCOME: ${{ steps.distill.outcome }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          if [ "$OUTCOME" = "success" ] && [ -n "$SLUGS" ]; then
+            gh issue comment "$ISSUE" --body "Done. It will be live in a minute: $SLUGS"
+            gh issue close "$ISSUE"
+          else
+            gh issue comment "$ISSUE" --body "Couldn't write this one. See the workflow log for details."
+          fi
+
+  deploy:
+    needs: distill
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

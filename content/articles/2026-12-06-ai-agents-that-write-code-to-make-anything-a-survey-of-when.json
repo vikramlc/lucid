@@ -1,0 +1,353 @@
+{
+  "is_relevant": true,
+  "relevance_note": "Survey paper; the full text was available. It reports results from other studies rather than new experiments, and many of the systems and models it cites are recent 2026 preprints. Numbers here are given as the survey quotes them.",
+  "headline": "AI agents that write code to make anything: a survey of when it helps and how to tell",
+  "one_liner": "Instead of asking an AI to draw the part, ask it to write the program that builds the part. Then you can change one number and the rest follows, as long as you check what survived.",
+  "tldr": "This survey maps \"Coding2Anything\": AI agents that write programs which existing tools (CAD kernels, renderers, proof checkers, spreadsheets, simulators, robot controllers) then run to produce real deliverables, across seven domains. Its central argument is that code pays off when a task has relationships that must survive later edits or repeated runs, and that \"the program ran\" is very different from \"the job was done\". Drawing on controlled comparisons from other studies, such as a CAD benchmark where the pass rate fell from 98% to 70% once held-out load cases were added, it sets out how to test whether the coding route really helped.",
+  "eli12": "Imagine you built a Lego castle and a friend asks you to make the tower taller. If all you have is a photo of the castle, you have to guess how it was put together. If you have the instruction booklet, you change one step, rebuild, and everything else comes out the same.\n\nThis paper is about AI helpers that write instruction booklets (computer programs) instead of handing over photos. Other machines then follow the booklet: 3D design software, video makers, maths-proof checkers, robots. There's a catch, though. After you change the tower, you still have to check that the gate still opens. A lot of the paper is about exactly that: how to check that the new change worked *and* that nothing you already liked got broken.",
+  "the_problem": "Language models are good at *describing* things: a proof, a machine part, a simulation. But people usually need the thing itself, in a form a tool accepts: a proof a checker verifies, a CAD part an engineer can edit, an analysis a colleague can rerun. Generating the output directly (as pixels or text) can give you something that looks right while hiding the relationships inside it, so the next edit means starting over.\n\nCoding agents can close that gap by writing programs. But the research is scattered across software engineering, web automation, documents, audio and video, CAD, games and robotics, and science, and each field has its own benchmarks. Many reported wins also mix together the model, the tool interface, the time budget and the grader, so it's hard to tell what writing code actually contributed. (The survey's own timeline maps 92 selected systems and benchmarks from 2021 to 2026.) And single success scores routinely miss damage to things that were already right. In one spreadsheet benchmark task the survey describes, an agent passed all 64 requested-change checks while failing 24 of 200 checks on cells it should have left alone.",
+  "why_it_matters": "If you build or buy AI agents, the survey's practical message is about *choosing the interface*: generate the output directly, click through a GUI, call fixed tools, or write a program. Each wins in different situations. In one study it cites, on 440 matched desktop tasks, the strongest command-line route was faster than the strongest screen-only route (188.1 vs 455.8 seconds per task) but fully passed fewer tasks (48.2% vs 59.1%). In AutoCAD, a Python route completed 33 of 100 sketches where the tested screen route completed none.\n\nFor engineers, designers, video producers and scientists, the coding route pays off through reuse: a parametric part you can resize, a video whose narration and animation stay in sync after edits, an analysis you can rerun on new data. For anyone evaluating agents, the survey gives a concrete checklist: test preservation as well as the new request, hold some checks back, compare routes on the same tasks and budget, and report both how often something was delivered and how good it was.",
+  "key_ideas": [
+    {
+      "title": "Code is a bridge to tools that already exist",
+      "explanation": "The model decides *what* to compute, build or do. An existing executor (a Python interpreter, geometry kernel, optimizer, renderer, robot controller or proof checker) does the exact work. In one study the survey cites (MathCoder), the same trained model was given real Python outputs instead of its own predicted results. Accuracy rose from 54.1% to 79.9% on GSM8K and from 16.9% to 45.9% on MATH. Turning the request into the right computation is still the model's job.",
+      "analogy": "A manager who writes a precise work order for a machinist doesn't need steady hands, just a clear order. The machinist (the tool) does the precise cutting."
+    },
+    {
+      "title": "What the code writes down decides what survives the next request",
+      "explanation": "A program can tie many things to one decision: one dimension drives every hole position, and one timeline event keeps narration, captions and animation in sync. But *which* relationships you write down matters. The survey's running example is a four-hole flange (a flat ring that bolts onto another part). If the hole positions are computed from the outer diameter, enlarging the flange silently moves the bolt holes. If they're anchored to the mating part, they stay put. In COMICA, a drawing system that stores geometric relations and calls a constraint solver had a round failure rate of 19.3%, versus 31.7% for direct edits and 29.7% for plain code edits.",
+      "analogy": "In a spreadsheet where the total is a formula, fixing one number updates the total. In one where someone typed the total by hand, everything looks identical until the day it's wrong."
+    },
+    {
+      "title": "\"It ran\" is not \"it's done\"",
+      "explanation": "Running the code produces evidence, not acceptance. The survey breaks acceptance into checks, one per requirement: the new thing that was asked for, the old things that must be kept, and checks held back from the agent so it can't tune its work to them. Each check returns pass, fail or unresolved. On CADAgentBench, 98% of submitted designs passed the visible checks, but only 70% passed once held-out load cases were applied to the same designs.",
+      "analogy": "A car that starts is not a car that passed its safety inspection. And the inspector shouldn't hand the driver the test sheet in advance."
+    },
+    {
+      "title": "Compare like with like",
+      "explanation": "To learn what coding contributed, hold the model, task, available operations and budget fixed and change one thing: the interface, the harness or the training. Report overall acceptance (out of all tasks) separately from quality among the things that were delivered. Also report how often *some* candidate was right separately from how often the system *picked* a right one. In R2E-Gym, at least one of 26 candidate patches passed in 64.4% of cases, but the best selector tested picked a passing one in only 51.0%.",
+      "analogy": "A fair taste test uses the same ingredients and oven and changes only the recipe. Otherwise you can't tell whether the recipe or the oven made the cake better."
+    },
+    {
+      "title": "Programs pay off when work repeats",
+      "explanation": "Writing and validating a procedure costs time up front. The survey's rule of thumb: if setup costs `S` minutes and each later accepted run saves `d` minutes at the same quality, the program pays off after more than `S/d` reuses. That assumes stable inputs and tools, and maintenance counts as cost. One-off jobs often go faster through a GUI or a native tool. Recurring exports, many variants and late revisions favour code.",
+      "analogy": "Writing a recipe card is slower than just cooking dinner once. It wins by the fifth time you make the dish, or when someone else has to cook it."
+    }
+  ],
+  "worked_example": {
+    "title": "Resizing a flange without moving its bolt holes",
+    "body": "This is the survey's running example, with illustrative numbers. The paper describes the scenario but gives no dimensions.\n\n1. **Starting part.** A flange 100 mm across, with a 30 mm bore (the centre hole) and four 10 mm bolt holes on a 70 mm circle that matches the part it bolts onto.\n2. **Request.** \"Make the outer diameter 120 mm. Keep the bore and the bolt circle.\"\n3. **Two programs for the same part.** Program A computes the hole circle as `outer_diameter - 30`. Program B sets it to a named constant copied from the mating part (`MATING_BOLT_CIRCLE = 70`). Both build the identical 100 mm part.\n4. **The obvious one-line edit** (`OUTER_D = 120`) runs fine in both. But Program A now puts the holes on a 90 mm circle: the requested change passed and a requirement that should have been kept failed. A score that only looks at the new request would call this a success.\n5. **Per-requirement checks catch it.** `new:outer_d` passes, `keep:bore_d` passes, `keep:bolt_circle` fails (90 instead of 70). That failure goes back to the agent, which anchors the holes to the mating part. Round 2 passes everything.\n6. **A second request starts from the part actually delivered:** \"Make the bore 52 mm.\" Every visible check passes, including a light load case that needs at least 4 mm of metal between each hole and the bore (there is exactly 4 mm). A held-out heavy load case needs 8 mm, and it fails. The agent never saw that check, so it couldn't tune its work to it, and the part is correctly *not* accepted. That's the CADAgentBench pattern in miniature: passing the visible checks doesn't prove the part is fit for use. (The load rule is a toy stand-in for a real structural simulation.)\n\nThe build section below turns exactly this example into runnable code."
+  },
+  "how_it_works": [
+    {
+      "step": "Pin down the deliverable and the current state",
+      "detail": "Before writing code, the agent works out what should change, what must stay the same, and which operations the executor offers. An edit starts from the artifact actually delivered last time, found through repository search, browser observations or CAD entity IDs. Plans can be fixed pipelines (Agentless always localizes, then repairs, then validates) or adaptive (SWE-agent decides what to do next after looking at the repository)."
+    },
+    {
+      "step": "Choose a representation",
+      "detail": "The program can be general-purpose code like Python, a domain language (TikZ, CadQuery, Manim, Lean), or code with explicit relations and named parameters. The survey's test is whether the representation exposes the dependencies the next request will change. A restricted language makes invalid operations hard to write; a general one can combine more tools but needs stronger checks at runtime."
+    },
+    {
+      "step": "Generate candidates",
+      "detail": "Options include one pass, many candidates plus a selector, tree search over partial programs (DeTikZify), or repeated repair of one candidate. Coverage (some candidate is right) and selection (the system picks it) are separate limits. In the ideal case, N independent candidates that each pass with probability p give coverage of `1 - (1 - p)^N`."
+    },
+    {
+      "step": "Execute inside a harness",
+      "detail": "The harness decides what the model can see and do: the sandbox, pinned software versions, permissions, how much of a long log it gets to read, and whether actions are batched. A failed multi-step action can leave partial changes behind, so the survey recommends transaction-like edits (work on a copy, check it, then commit). Before retrying anything that changes live state, check what already happened."
+    },
+    {
+      "step": "Verify requirement by requirement",
+      "detail": "Each check returns pass, fail or unresolved and points to the entity involved. A valid repair satisfies the new requirement and keeps the protected ones. The checks used to guide repairs should be kept separate from the evidence reserved for final acceptance."
+    },
+    {
+      "step": "Revise, stop, or learn",
+      "detail": "Feedback drives the next revision or the decision to stop. Across tasks, systems learn in several ways: supervised training on accepted programs, training on trajectories (which teaches recovery from errors), reinforcement learning with rewards that only count if the code runs, and skill libraries such as Voyager's stored Minecraft programs."
+    },
+    {
+      "step": "Measure what coding contributed",
+      "detail": "Run both routes on copies of the same starting states, with the same model, operations, grader and retry budget. Report how often only one route passes, delivery and quality separately, time and retries, and whether the next request still works on what was actually delivered."
+    }
+  ],
+  "results": [
+    {
+      "finding": "MathCoder (same checkpoint in both conditions): returning actual Python outputs instead of the model's predicted execution results raised accuracy from 54.1% to 79.9% on GSM8K and from 16.9% to 45.9% on MATH.",
+      "what_it_means": "Letting a real interpreter do the arithmetic is a big, cheap win. The model's job becomes choosing the right computation."
+    },
+    {
+      "finding": "OPT-Engine, hard travelling-salesperson instances with DeepSeek-V3.2: accuracy went from 2% (text reasoning) to 44% (Python for local arithmetic) to 80% (code that formulates the problem for the Gurobi optimizer).",
+      "what_it_means": "The biggest jump comes when code hands the hard search to a specialist tool, not when it just does the sums."
+    },
+    {
+      "finding": "Interface choice cuts both ways. In AutoCAD (ComCADBench), GPT-5 completed 0 of 100 sketches through the screen and 33 of 100 through Python via COM, under a different interaction protocol. On 440 matched desktop tasks, the strongest command-line route averaged 188.1 s per task with 48.2% full passes; the strongest screen-only route averaged 455.8 s with 59.1%.",
+      "what_it_means": "Code isn't automatically better. It wins when the app exposes its operations to scripts and can lose when important behaviour only shows up in the GUI."
+    },
+    {
+      "finding": "VAO-Bench visual editing: the direct image route (GPT-Image-2) averaged 154.2 s and scored 0.527 on dependent updates. A one-shot code route averaged 300 s and scored 0.664. The image route scored higher on visual quality.",
+      "what_it_means": "Code is better at keeping linked elements consistent. Pixels are faster and prettier. Pick based on what the job needs."
+    },
+    {
+      "finding": "Preservation failures hide behind good scores. On one SpreadsheetBench 2 Verified task, a Sonnet 5.5 run passed all 64 modification checks but only 176 of 200 regression checks. In Code4Scene, 64 of 187 submissions that recovered every requested target still changed unrelated scene content.",
+      "what_it_means": "Always test what should *not* have changed. Otherwise you're paying for the next round of repairs."
+    },
+    {
+      "finding": "On CADAgentBench (n = 100), the pass rate fell from 98% to 70% when held-out load cases were applied to the same submitted designs.",
+      "what_it_means": "If the same checks guide the agent and grade it, you'll overestimate how often its output is usable."
+    },
+    {
+      "finding": "Giving the untuned Qwen3-4B-Thinking a Python tool changed BeyondAIME accuracy from 54.3% to 50.3%, with 0.07 tool calls per rollout on average. After training for interleaved tool use, the Trice-4B checkpoint averaged 61.7% without tools and 72.2% with tools across five maths benchmarks.",
+      "what_it_means": "Bolting a code interpreter onto a model isn't enough. The model has to learn when to call it."
+    },
+    {
+      "finding": "On 500 paired SWE-bench Verified issues, swapping Bash for a fuller tool set raised Mistral-Medium-3.5-128B from 45.40% to 68.60% resolved. For Nemotron-3 550B, the same swap lowered the rate from 69.40% to 65.80% and raised cost per task from $1.11 to $2.33.",
+      "what_it_means": "Test a harness with the model you'll actually use. A richer tool set doesn't help every model."
+    },
+    {
+      "finding": "Formal proof: Anthropic reports that a team of 1,000 agents running an early Claude Fable 5.2 reconstructed a Lean proof of Fermat's Last Theorem. They were given the final statement, 59 intermediate targets and 47 lemmas from an earlier formalization. Separately, AlphaProof Nexus solved 9 of the 353 then-formalized Erdős problems it attempted.",
+      "what_it_means": "A proof checker is the strictest verifier there is. Even so, what humans supplied up front, and whether the formal statement matches the real question, still has to be reported."
+    }
+  ],
+  "build": {
+    "kind": "use_it",
+    "summary": "This is a survey, so there's no single model to rebuild. Its most reusable content is a way to build and grade code-writing agents. Below is a laptop-sized toy in plain Python that applies that checklist to the survey's own running example, resizing a four-hole flange. A tiny executor runs agent-written programs. Checks are split into new, keep and held-out. A stub agent revises from feedback. A multi-request episode measures retention. Two short scripts show how to report paired comparisons and best-of-N results honestly. To use it for real, swap the stub for an LLM call and the toy kernel for your actual tool (CadQuery or FreeCAD, openpyxl, a test suite, a renderer). The paper's metadata lists an official code repository, but the paper text doesn't describe what's in it, so nothing here depends on it.",
+    "time_estimate": "An afternoon for the toy; 1-2 weeks to connect the same harness to a real model and domain tool",
+    "prerequisites": [
+      "Python 3.9+ (standard library only)",
+      "Comfortable reading short Python scripts",
+      "For real use: API access to a coding-capable LLM and the domain tool you care about (e.g. CadQuery/FreeCAD, openpyxl, pytest, Blender)"
+    ],
+    "compute": "Toy: any laptop. Every script runs in well under a second with no extra packages. Real version: whatever your executor needs (a CAD kernel, renderer or test runner) plus LLM API calls. Budget for several runs per task, because the survey stresses that a single trial can't support claims about reliability.",
+    "steps": [
+      {
+        "title": "A tiny executor and two ways to write the same part",
+        "explanation": "Save as `flange.py`. The `build` function plays the geometry kernel: it runs an agent-written program that may only call `disk`, `bore` and `hole_pattern`. The two programs describe the same flange and differ only in where the hole circle comes from: derived from the rim, or anchored to the mating part. This is the idea behind the survey's Table 6. Running the file shows the obvious one-line edit moving the bolt holes in one version but not the other. The dimensions are my illustrative choice; the survey gives none.",
+        "language": "python",
+        "code": "# flange.py -- a toy \"geometry kernel\" (the executor) plus two programs an\n# agent might write for the same four-hole flange. Sizes in mm. No dependencies.\nimport math\nimport re\n\n\ndef build(program: str) -> dict:\n    \"\"\"Executor: run a flange program and return the part it constructs.\"\"\"\n    part = {\"holes\": []}\n\n    def disk(diameter):\n        part[\"outer_d\"] = diameter\n\n    def bore(diameter):\n        part[\"bore_d\"] = diameter\n\n    def hole_pattern(n, circle_d, hole_d, start_deg=45):\n        r = circle_d / 2\n        part[\"hole_d\"] = hole_d\n        part[\"holes\"] = [\n            (r * math.cos(math.radians(start_deg + i * 360 / n)),\n             r * math.sin(math.radians(start_deg + i * 360 / n)))\n            for i in range(n)\n        ]\n\n    # The program may only call the operations the kernel exposes.\n    exec(program, {\"disk\": disk, \"bore\": bore, \"hole_pattern\": hole_pattern})\n    return part\n\n\ndef bolt_circle(part):\n    \"\"\"Measure the bolt-circle diameter from the actual hole centres.\"\"\"\n    if not part[\"holes\"]:\n        return None\n    x, y = part[\"holes\"][0]\n    return round(2 * math.hypot(x, y), 3)\n\n\n# Version A: the hole circle is *derived from the rim* (outer diameter - 30).\nDERIVED = \"\"\"\nOUTER_D = 100\ndisk(OUTER_D)\nbore(30)\nhole_pattern(4, circle_d=OUTER_D - 30, hole_d=10)\n\"\"\"\n\n# Version B: the hole circle is *anchored to the mating part*.\nANCHORED = \"\"\"\nOUTER_D = 100\nMATING_BOLT_CIRCLE = 70   # copied from the part this flange bolts onto\ndisk(OUTER_D)\nbore(30)\nhole_pattern(4, circle_d=MATING_BOLT_CIRCLE, hole_d=10)\n\"\"\"\n\n\ndef set_outer(program, new_d):\n    \"\"\"The obvious one-line edit: change the named outer diameter.\"\"\"\n    return re.sub(r\"OUTER_D = [\\d.]+\", f\"OUTER_D = {new_d}\", program)\n\n\nif __name__ == \"__main__\":\n    for name, prog in [(\"derived\", DERIVED), (\"anchored\", ANCHORED)]:\n        before, after = build(prog), build(set_outer(prog, 120))\n        print(f\"{name:9s} outer {before['outer_d']} -> {after['outer_d']}   \"\n              f\"bolt circle {bolt_circle(before)} -> {bolt_circle(after)}\")\n"
+      },
+      {
+        "title": "Requirement-indexed checks, with some held back",
+        "explanation": "Save as `checks.py` in the same folder. Every requirement gets its own pass / fail / unresolved verdict, grouped as *new* (what was asked), *keep* (what must survive) and *held_out* (reserved for final acceptance). The two load cases are a toy rule I made up (minimum metal between a hole and the rim or bore); a real harness would call a finite-element solver here. Running it shows the derived version passing the request but failing `keep:bolt_circle`.",
+        "language": "python",
+        "code": "# checks.py -- requirement-indexed acceptance. Every requirement gets its own\n# verdict (pass / fail / unresolved), and checks are split into \"visible\" ones\n# the agent may use while solving and \"held_out\" ones reserved for acceptance.\nfrom flange import build, bolt_circle, set_outer, DERIVED, ANCHORED\n\nTOL = 0.01  # mm\n\nMEASURE = {\n    \"outer_d\": lambda p: p.get(\"outer_d\"),\n    \"bore_d\": lambda p: p.get(\"bore_d\"),\n    \"bolt_circle\": bolt_circle,\n    \"n_holes\": lambda p: len(p[\"holes\"]),\n}\n\n\ndef approx(value, target):\n    return value is not None and abs(value - target) <= TOL\n\n\ndef equals(key, target):\n    def check(part):\n        value = MEASURE[key](part)\n        if value is None:\n            return \"unresolved\", f\"{key} not measurable\"\n        return (\"pass\" if approx(value, target) else \"fail\"), f\"{key}={value} (want {target})\"\n    return check\n\n\ndef min_ligament(part):\n    \"\"\"Narrowest metal between a bolt hole and the rim or the bore.\"\"\"\n    bc = bolt_circle(part)\n    if bc is None:\n        return None\n    r_hole = part[\"hole_d\"] / 2\n    return min(part[\"outer_d\"] / 2 - bc / 2 - r_hole,\n               bc / 2 - r_hole - part[\"bore_d\"] / 2)\n\n\ndef load_case(min_mm):\n    \"\"\"TOY stand-in for a load case: a heavier load needs thicker ligaments.\n    A real harness would call a finite-element solver here.\"\"\"\n    def check(part):\n        lig = min_ligament(part)\n        if lig is None:\n            return \"unresolved\", \"no holes to measure\"\n        return (\"pass\" if lig >= min_mm else \"fail\"), f\"ligament {lig:.1f} mm (need {min_mm})\"\n    return check\n\n\ndef make_checks(request):\n    \"\"\"request = {\"new\": {...}, \"keep\": {...}} -> list of (name, group, check).\"\"\"\n    checks = [(f\"{grp}:{key}\", \"visible\", equals(key, target))\n              for grp in (\"new\", \"keep\") for key, target in request[grp].items()]\n    checks.append((\"load:light\", \"visible\", load_case(4)))    # agent may see this\n    checks.append((\"load:heavy\", \"held_out\", load_case(8)))   # reserved for acceptance\n    return checks\n\n\ndef evaluate(part, checks, groups=(\"visible\",)):\n    return {name: chk(part) for name, grp, chk in checks if grp in groups}\n\n\nif __name__ == \"__main__\":\n    request = {\"new\": {\"outer_d\": 120}, \"keep\": {\"bore_d\": 30, \"bolt_circle\": 70, \"n_holes\": 4}}\n    checks = make_checks(request)\n    for name, prog in [(\"derived\", DERIVED), (\"anchored\", ANCHORED)]:\n        part = build(set_outer(prog, 120))\n        print(name)\n        for check, (verdict, why) in evaluate(part, checks, (\"visible\", \"held_out\")).items():\n            print(f\"  {check:17s} {verdict:10s} {why}\")\n"
+      },
+      {
+        "title": "The write, run, check, revise loop (with a stub agent)",
+        "explanation": "Save as `loop.py`. `propose_edit` is where you'd call a model: send it the program, the request and the failing visible checks, and get back a revised program. Here it's a few hand-written rules so the toy runs offline. `solve` executes each attempt, feeds back only the visible failures, and grades the final part on the visible checks plus held-out checks the agent never saw. Expected output: the derived program needs two rounds and the anchored one passes in the first.",
+        "language": "python",
+        "code": "# loop.py -- write -> run -> check -> revise, with a stub where the model goes.\nimport re\nfrom flange import build, set_outer, DERIVED, ANCHORED\nfrom checks import make_checks, evaluate\n\n\ndef propose_edit(program, request, feedback):\n    \"\"\"STUB AGENT -- replace with an LLM call. Send it the current program, the\n    request and the failing visible checks; get back a revised program.\n    These hand-written rules only mimic a plausible first try and a fix.\"\"\"\n    if feedback is None:                                   # first try: the obvious edit\n        for key, value in request[\"new\"].items():\n            if key == \"outer_d\":\n                program = set_outer(program, value)\n            elif key == \"bore_d\":\n                program = re.sub(r\"bore\\([\\d.]+\\)\", f\"bore({value})\", program)\n    elif \"keep:bolt_circle\" in feedback:                   # fix: pin holes to mating part\n        if \"MATING_BOLT_CIRCLE =\" not in program:\n            target = request[\"keep\"][\"bolt_circle\"]\n            program = f\"MATING_BOLT_CIRCLE = {target}\\n\" + program.lstrip()\n        program = re.sub(r\"circle_d=[^,]+,\", \"circle_d=MATING_BOLT_CIRCLE,\", program)\n    return program\n\n\ndef solve(program, request, max_rounds=3, log=print):\n    checks = make_checks(request)\n    feedback, part = None, None\n    for rnd in range(1, max_rounds + 1):\n        program = propose_edit(program, request, feedback)\n        try:\n            part = build(program)                          # execution is evidence...\n        except Exception as err:\n            feedback, part = {\"build\": (\"fail\", repr(err))}, None\n            log(f\"  round {rnd}: build failed: {err}\")\n            continue\n        visible = evaluate(part, checks, (\"visible\",))     # ...checks turn it into a verdict\n        failing = {k: v for k, v in visible.items() if v[0] != \"pass\"}\n        log(f\"  round {rnd}: {len(visible) - len(failing)}/{len(visible)} visible checks pass\"\n            + (f\", failing {sorted(failing)}\" if failing else \"\"))\n        if not failing:\n            break\n        feedback = failing\n    if part is None:\n        return program, None, {}, False\n    final = evaluate(part, checks, (\"visible\", \"held_out\"))   # held-out never shown to agent\n    accepted = all(verdict == \"pass\" for verdict, _ in final.values())\n    return program, part, final, accepted\n\n\nif __name__ == \"__main__\":\n    request = {\"new\": {\"outer_d\": 120}, \"keep\": {\"bore_d\": 30, \"bolt_circle\": 70, \"n_holes\": 4}}\n    for name, prog in [(\"derived\", DERIVED), (\"anchored\", ANCHORED)]:\n        print(f\"{name}:\")\n        program, part, final, ok = solve(prog, request)\n        print(f\"  accepted (visible + held-out): {ok}\")\n        if name == \"derived\":\n            print(\"  repaired program:\\n    \" + \"\\n    \".join(program.strip().splitlines()))\n"
+      },
+      {
+        "title": "Chain requests and measure retention",
+        "explanation": "Save as `episode.py`. Each request starts from the part actually delivered last time. Success on the new request is reported separately from the survey's retention score, `M_k = sum(w_j * V_j(s_k)) / sum(w_j)`, taken over obligations that already held and still apply (equal weights here, which is my choice). Three things to notice. The one-shot derived run looks perfect on a new-request-only score but has `M_k = 0.67`. On its later requests `M_k` goes back to 1.00, because the bolt circle was already broken and retention only counts obligations that held before; the visible keep check still rejects those parts. And in the runs that kept the bolt circle, the 52 mm bore passes every visible check but fails the held-out heavy load, so it's correctly not accepted.",
+        "language": "python",
+        "code": "# episode.py -- a chain of dependent requests. Each request starts from the part\n# actually delivered last time, and we score \"did the new thing\" separately\n# from M_k, \"did what already held survive\".\nfrom flange import build, DERIVED, ANCHORED\nfrom checks import MEASURE, approx\nfrom loop import solve\n\nKEEP = {\"bolt_circle\": 70, \"n_holes\": 4}\nREQUESTS = [\n    {\"new\": {\"outer_d\": 120}, \"keep\": {\"bore_d\": 30, **KEEP}},\n    {\"new\": {\"bore_d\": 40}, \"keep\": {\"outer_d\": 120, **KEEP}},\n    {\"new\": {\"bore_d\": 52}, \"keep\": {\"outer_d\": 120, **KEEP}},\n]\n\n\ndef measure(part):\n    return {key: fn(part) for key, fn in MEASURE.items()}\n\n\ndef retention(before, after, keep, weights=None):\n    \"\"\"M_k = weighted share of obligations that held before AND still apply,\n    which still hold after the edit. None if no such obligation exists.\"\"\"\n    w = weights or {}\n    in_force = [k for k, target in keep.items() if approx(before[k], target)]\n    if not in_force:\n        return None\n    held = sum(w.get(k, 1) for k in in_force if approx(after[k], keep[k]))\n    return held / sum(w.get(k, 1) for k in in_force)\n\n\ndef run_episode(name, program, max_rounds):\n    print(f\"\\n{name}\")\n    print(\"  request          new-only  M_k   visible  held-out  accepted\")\n    state = measure(build(program))\n    for req in REQUESTS:\n        program, part, final, accepted = solve(program, req, max_rounds, log=lambda *a: None)\n        after = measure(part)\n        new_ok = all(v[0] == \"pass\" for k, v in final.items() if k.startswith(\"new:\"))\n        vis_ok = all(v[0] == \"pass\" for k, v in final.items() if k != \"load:heavy\")\n        held_ok = final[\"load:heavy\"][0] == \"pass\"\n        m_k = retention(state, after, req[\"keep\"])\n        m_txt = \"n/a \" if m_k is None else f\"{m_k:.2f}\"\n        print(f\"  {str(req['new']):16s} {str(new_ok):9s} {m_txt}  \"\n              f\"{str(vis_ok):8s} {str(held_ok):9s} {accepted}\")\n        state = after          # the next request starts from what was delivered\n\n\nrun_episode(\"anchored program, up to 3 rounds\", ANCHORED, 3)\nrun_episode(\"derived program, one shot (no feedback)\", DERIVED, 1)\nrun_episode(\"derived program, up to 3 rounds\", DERIVED, 3)\n"
+      },
+      {
+        "title": "Report a paired comparison honestly",
+        "explanation": "Save as `compare.py`; it runs on its own. It reproduces the survey's ten-task illustration: Route B lifts overall acceptance from 6/10 to 8/10 even though its mean quality among deliveries falls from 5.0 to 4.2, and quality on the six tasks both routes delivered is unchanged. Net gain uses the survey's formula, `(only-B passes - only-A passes) / all paired tasks`. Use the same layout for your own code-vs-GUI or harness-vs-harness results.",
+        "language": "python",
+        "code": "# compare.py -- report a paired comparison of two routes without fooling yourself.\n# The scores reproduce the survey's own ten-task illustration (Section 4.1).\nTHRESHOLD = 4  # a delivery is accepted if its quality score is at least 4 out of 5\n\n# Quality score per task (same ten tasks for both routes); None = nothing delivered.\nroute_a = [5, 5, 5, 5, 5, 5, None, None, None, None]\nroute_b = [5, 5, 5, 5, 5, 5, 4, 4, 2, 2]\n\n\ndef accepted(score):\n    return score is not None and score >= THRESHOLD\n\n\ndef summarize(name, scores):\n    delivered = [s for s in scores if s is not None]\n    print(f\"{name}: overall acceptance {sum(map(accepted, scores))}/{len(scores)}, \"\n          f\"delivered {len(delivered)}/{len(scores)}, \"\n          f\"mean quality among deliveries {sum(delivered) / len(delivered):.1f}\")\n\n\nsummarize(\"Route A\", route_a)\nsummarize(\"Route B\", route_b)\n\npairs = list(zip(route_a, route_b))\nonly_a = sum(accepted(a) and not accepted(b) for a, b in pairs)\nonly_b = sum(accepted(b) and not accepted(a) for a, b in pairs)\nprint(f\"only A passes: {only_a}   only B passes: {only_b}   \"\n      f\"net gain of B = ({only_b} - {only_a}) / {len(pairs)} = {(only_b - only_a) / len(pairs):+.2f}\")\n\nshared = [(a, b) for a, b in pairs if a is not None and b is not None]\nprint(f\"quality on the {len(shared)} tasks both delivered: \"\n      f\"A {sum(a for a, _ in shared) / len(shared):.1f} vs B {sum(b for _, b in shared) / len(shared):.1f}\")\n"
+      },
+      {
+        "title": "Coverage is not selection, and when reuse pays",
+        "explanation": "Save as `best_of_n.py`; it runs on its own. With N independent candidates that each pass with probability p, a perfect picker succeeds with probability `1 - (1 - p)^N`. A noisy verifier picks worse, and the gap grows with the noise. R2E-Gym is the survey's real-world case: 64.4% coverage versus 51.0% selected. The last lines apply the survey's break-even rule (setup cost S divided by saving per run d). The values of p, N, the noise, S and d are illustrative, not from the paper.",
+        "language": "python",
+        "code": "# best_of_n.py -- \"some candidate passes\" is not \"the system picked a passing one\",\n# plus the survey's break-even rule for writing a reusable procedure.\nimport random\n\nrandom.seed(0)\n\n\ndef oracle_coverage(p, n):\n    \"\"\"Chance at least one of n independent candidates passes (perfect picker).\"\"\"\n    return 1 - (1 - p) ** n\n\n\ndef simulate(p, n, verifier_noise, tasks=20_000):\n    covered = picked = 0\n    for _ in range(tasks):\n        truly_passes = [random.random() < p for _ in range(n)]\n        # An imperfect verifier: true outcome plus noise (think: a learned judge).\n        scores = [t + random.gauss(0, verifier_noise) for t in truly_passes]\n        covered += any(truly_passes)\n        picked += truly_passes[max(range(n), key=scores.__getitem__)]\n    return covered / tasks, picked / tasks\n\n\np, n = 0.15, 8   # illustrative: each candidate passes 15% of the time, 8 candidates\nprint(f\"formula 1-(1-p)^N = {oracle_coverage(p, n):.3f}\")\nfor noise in (0.0, 0.5, 1.0):\n    cov, sel = simulate(p, n, noise)\n    print(f\"verifier noise {noise}: coverage {cov:.3f}  selected success {sel:.3f}  \"\n          f\"selection gap {cov - sel:.3f}\")\n\n# Reuse: authoring + validating a procedure costs S minutes; each later accepted\n# run saves d minutes at the same quality -> it pays off after more than S/d runs.\nS, d = 90, 6     # illustrative numbers, not from the paper\nprint(f\"break-even: more than {S / d:.0f} reuses\")\n"
+      }
+    ],
+    "pitfalls": [
+      "Grading with the same checks the agent used to revise. Keep a held-out set; the survey's CADAgentBench example dropped from 98% to 70% once held-out loads were added.",
+      "Letting the agent define what should stay unchanged. In the SpreadsheetBench 2 case, the agent checked preservation against its own fill plan and missed 24 wrongly filled cells. Specify permitted changes independently.",
+      "Calling a comparison \"code vs GUI\" when the model, reasoning setting, budget or tools also changed. Either match them or report the result as a comparison of whole configurations.",
+      "Reporting mean quality among deliveries without overall acceptance, or the reverse. The denominator changes the story.",
+      "Counting \"some candidate passed\" as success. Report selected success, oracle coverage and the cost of generating and verifying candidates separately.",
+      "Retrying a script that changes live state without first checking what already happened, which can create duplicate records. Record identifiers before running and inspect the state after an interruption.",
+      "Rewarding tool calls instead of verified effects. In one cited study, a tool-use bonus raised spreadsheet tool adoption from 0.03 to 0.33 without improving held-out accuracy; part of the reason was that the API could report success for operations that changed nothing.",
+      "Tests that demand one particular implementation will reject valid alternatives. Try a valid alternative and a deliberately incomplete solution to catch both false rejections and false credit."
+    ],
+    "how_to_check": "Put the six files in one folder and run them in order with `python3`. You should see:\n\n- **Step 1:** bolt circle `70.0 -> 90.0` for the derived program and `70.0 -> 70.0` for the anchored one.\n- **Step 2:** the derived version fails only `keep:bolt_circle`.\n- **Step 3:** the derived program takes two rounds and the anchored one takes one; both are accepted.\n- **Step 4:** the one-shot derived run shows `M_k` of 0.67 on the first request and is never accepted, because its bolt circle moved. The two runs that kept the bolt circle accept the 120 mm and 40 mm requests and reject the 52 mm bore on the held-out load.\n- **Step 5:** 6/10 vs 8/10 accepted, means of 5.0 vs 4.2, net gain +0.20.\n- **Step 6:** coverage of about 0.73 at every noise level, while selected success falls as the noise rises.\n\nWhen you swap in a real model and tool, test the harness itself the way the survey suggests. Plant a known regression and confirm it's caught. Submit a valid alternative solution and make sure it isn't rejected. Submit a deliberately incomplete one and make sure it gets no credit."
+  },
+  "limitations": [
+    "It's a survey with no new experiments. Every number comes from another study, often from a single configuration, a small sample (e.g. 30 Terminal-Bench tasks, 20 held-out instances in the CUAWright pilot, 13 large game tasks) or one run.",
+    "Many \"code vs something else\" comparisons are between complete systems that also differ in model, reasoning setting, budget or protocol. The authors flag this repeatedly; for example, the GUI and COM routes in ComCADBench had different action budgets. Treat these as examples of trade-offs, not clean causal effects.",
+    "The review leans heavily on very recent preprints and project pages (work through 21 November 2026, with a targeted update on 5 December 2026). Many of the cited systems and benchmarks haven't been independently replicated, and rankings are likely to change quickly.",
+    "The benchmarks themselves are shaky. An OpenAI audit the survey cites found material test or problem-description defects in 59.4% of 138 SWE-bench Verified tasks it examined (a deliberately hard subset that o3 did not consistently solve). In a METR study, maintainers approved AI patches for merging at a rate about 24 points below the automated score.",
+    "It's a structured narrative review, not a systematic one. Coverage across the seven domains is uneven, and which studies were included is the authors' call.",
+    "Several proposals are study designs, not results: the transfer study in Figure 14, and the matched comparison of native versus scripted flange edits.",
+    "The coding route has real costs. On VAO-Bench, code configurations took 300 s and 810 s per task against 154.2 s for direct image editing. Scripts also need setup and maintenance, and the break-even rule assumes stable inputs and tools.",
+    "The closing question, whether a finite binary encoding could fully represent any physical object or process, is explicitly an open conjecture, not a finding. The future scenarios (games whose rules change during play, self-recovering robots) are the authors' speculation."
+  ],
+  "glossary": [
+    {
+      "term": "Coding agent",
+      "definition": "An AI system that writes programs, runs them, reads the results and revises its code."
+    },
+    {
+      "term": "Executor (runtime)",
+      "definition": "The existing tool that actually runs the program, such as a Python interpreter, CAD geometry kernel, renderer, robot controller or proof checker."
+    },
+    {
+      "term": "Harness",
+      "definition": "The software wrapped around a model that decides which actions it can take, what it can see, and which results come back to it."
+    },
+    {
+      "term": "Verifier",
+      "definition": "A check (a test, a measurement or a judge) that compares an output against a stated requirement."
+    },
+    {
+      "term": "Held-out check",
+      "definition": "A test kept away from the agent while it works and used only for final acceptance, so the agent can't tune its work to it."
+    },
+    {
+      "term": "Regression (preservation) check",
+      "definition": "A test that something which was already correct is still correct after an edit."
+    },
+    {
+      "term": "Parametric CAD",
+      "definition": "Computer-aided design in which shapes are built from named dimensions and relations, so changing one value rebuilds the part consistently."
+    },
+    {
+      "term": "Lean",
+      "definition": "A proof assistant: software that checks every step of a formal mathematical proof."
+    },
+    {
+      "term": "pass@1",
+      "definition": "The share of tasks solved correctly on the first attempt."
+    },
+    {
+      "term": "Oracle coverage",
+      "definition": "The chance that at least one of several candidates is correct, as if a perfect judge picked the best one."
+    }
+  ],
+  "quiz": [
+    {
+      "question": "In the flange example, both programs get the same one-line edit (outer diameter to 120 mm). Why does the anchored version keep its bolt holes in place while the derived version doesn't?",
+      "options": [
+        "It runs on a faster geometry kernel",
+        "Its hole circle is tied to the mating part instead of being computed from the outer diameter",
+        "It has more bolt holes",
+        "It was written by a larger model"
+      ],
+      "answer_index": 1,
+      "explanation": "The edit and the executor are identical. What differs is which relationship the code records. That's the survey's point about representation: the dependencies you write down decide what survives the next request."
+    },
+    {
+      "question": "An agent's spreadsheet edit passes all 64 checks for the requested change. According to the survey, what do you still need before accepting it?",
+      "options": [
+        "Nothing: 64 out of 64 is a full pass",
+        "A larger model to redo the edit",
+        "Checks on the cells and behaviour that should not have changed, specified independently of the agent's own plan",
+        "A nicer-looking rendering of the sheet"
+      ],
+      "answer_index": 2,
+      "explanation": "In the SpreadsheetBench 2 Verified case, exactly this run failed 24 of 200 regression checks by writing N/A into cells that should have stayed empty. The agent had checked preservation against its own plan, so it couldn't see the mistake."
+    },
+    {
+      "question": "Route A accepts 6 of 10 tasks, with average quality 5.0 among its deliveries. Route B accepts 8 of 10, with average quality 4.2. Which reading is correct?",
+      "options": [
+        "B is worse because its average quality is lower",
+        "B expands coverage by two accepted tasks, and on the six tasks both routes delivered, quality is the same",
+        "A is always preferable because it never delivers bad work",
+        "The two routes can't be compared at all"
+      ],
+      "answer_index": 1,
+      "explanation": "B's lower average comes from four extra deliveries (two of them below the bar), not from worse work on shared tasks. That's why the survey says to report overall acceptance, quality among deliveries, and quality on shared deliveries separately."
+    }
+  ],
+  "verdict": {
+    "level": "notable",
+    "take": "A big, unusually careful map of agents that write code to make things. Its most useful contribution is its evaluation discipline (test preservation, hold checks back, compare like with like) rather than any new capability. Many cited numbers come from very recent, small or unmatched studies, so read them as illustrations of trade-offs, not settled rankings."
+  },
+  "tags": [
+    "Agents",
+    "Coding",
+    "Evaluation"
+  ],
+  "difficulty": "intermediate",
+  "who_should_read": [
+    "Engineers building AI agents or choosing between GUI, tool-call and code interfaces",
+    "Researchers and teams designing agent benchmarks and evaluations",
+    "Builders of AI features for CAD, video, documents or scientific software",
+    "Technical leads deciding whether to script a recurring workflow"
+  ],
+  "learn_first": [
+    {
+      "concept": "Tool use / function calling in LLMs",
+      "why": "The survey keeps comparing typed tool calls, GUI actions and free-form code as ways for a model to act."
+    },
+    {
+      "concept": "Regression testing",
+      "why": "Much of the paper is about checking that an edit didn't break something that already worked."
+    },
+    {
+      "concept": "Parametric (feature-based) CAD modelling",
+      "why": "The running flange example depends on the idea that named dimensions and relations drive the geometry."
+    },
+    {
+      "concept": "pass@k and best-of-N sampling",
+      "why": "These make it easier to follow the difference between some candidate being right and the system actually picking it."
+    }
+  ],
+  "key_moments": [],
+  "slug": "2026-12-06-ai-agents-that-write-code-to-make-anything-a-survey-of-when",
+  "kind": "paper",
+  "date": "2026-12-06",
+  "distilled_at": "2026-12-11T15:51+00:00",
+  "model": "claude-opus-5-5",
+  "basis": "html",
+  "source": {
+    "key": "arxiv:2612.11844",
+    "title": "Coding2Anything",
+    "authors": [
+      "Ke Wang",
+      "Jingtong Tan",
+      "Chengyu Shen",
+      "Zhen Hao Wong",
+      "Runming He",
+      "Haoyuan Liang",
+      "Xi Chen",
+      "Dave Christian Thio",
+      "Yunpu Xu",
+      "Guowen Li",
+      "Qiuyan Sun",
+      "Zhen Huang",
+      "Yizhi Gao",
+      "Yukang Huo",
+      "Fanyu Lin",
+      "Xinyu Liu",
+      "Bohan Zeng",
+      "Zhou Liu",
+      "Hongcheng Gao",
+      "Shipeng Luo",
+      "Guanting Dong",
+      "Gangtao Xin",
+      "Chong Chen",
+      "Zhenyu Liu",
+      "Wentao Zhang"
+    ],
+    "url": "https://arxiv.org/abs/2612.11844",
+    "published": "2026-12-06",
+    "code_url": "https://github.com/OpenDCAI/Coding2Anything",
+    "categories": [
+      "cs.CL",
+      "cs.SE"
+    ],
+    "channel": "",
+    "pdf_url": "https://arxiv.org/pdf/2612.11844",
+    "video_id": ""
+  },
+  "signals": {
+    "hf_upvotes": 190,
+    "hf_comments": 2
+  },
+  "mentions": [
+    {
+      "source": "huggingface",
+      "who": "Hugging Face Daily Papers",
+      "url": "https://huggingface.co/papers/2612.11844",
+      "text": "190 upvotes",
+      "date": "2026-12-10",
+      "weight": 190
+    }
+  ],
+  "score": 8.749
+}

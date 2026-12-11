@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Research radar · {{ site.name }}{% endblock %}
+{% block desc %}What the crawler is tracking right now: new AI papers and videos ranked by buzz.{% endblock %}
+{% block main %}
+<section class="band page-head">
+  <div class="wrap">
+    <h1>Research radar</h1>
+    <p class="dek">Everything the crawler found{% if crawled_at %} on its last run ({{ crawled_at[:10]|nice_date }}, {{ crawled_at[11:16] }} UTC){% endif %}, ranked by buzz across Hugging Face, Hacker News, X, Bluesky and YouTube. The top items become articles automatically.</p>
+  </div>
+</section>
+<div class="band">
+  <div class="wrap">
+    <div class="toolbar">
+      <label class="sr" for="rq">Filter</label>
+      <input id="rq" type="search" placeholder="Filter the radar…" autocomplete="off">
+    </div>
+    <div class="scroll">
+    <table class="radar stack">
+      <thead><tr><th>Buzz</th><th>Paper or video</th><th>Signals</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        {% set c = r.c %}
+        <tr data-text="{{ (c.title ~ ' ' ~ c.summary[:400] ~ ' ' ~ (c.authors[:5]|join(' ')))|lower }}">
+          <td><span class="bar"><span style="width:{{ r.pct }}%"></span></span><span class="num">{{ '%.1f'|format(c.score) }}</span></td>
+          <td><a href="{{ c.url }}" rel="noopener">{{ c.title }}</a><br><span class="muted">{{ c.channel or (c.authors[:3]|join(', ')) }} · {{ c.first_seen|nice_date }}{% if c.categories %} · {{ c.categories[0] }}{% endif %}</span></td>
+          <td class="muted">{{ r.buzz|join(' · ') or 'arXiv listing' }}</td>
+          <td>
+            {% if r.slug %}<a class="pill done" href="{{ root }}a/{{ r.slug }}.html">Read article</a>
+            {% elif r.skipped %}<span class="pill">Skipped</span>
+            {% elif site.repo %}<a class="pill" href="https://github.com/{{ site.repo }}/issues/new?labels=distill&amp;title={{ ('Distill ' ~ c.key)|urlq }}&amp;body={{ c.url|urlq }}" rel="noopener">Request</a>
+            {% else %}<span class="pill">Queued</span>{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4">The radar is empty. Run <code>python -m pipeline crawl</code>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="muted small">Showing the top {{ rows|length }} of {{ total }} items. Buzz combines upvotes, points, researcher mentions and views, and fades over about two weeks.</p>
+  </div>
+</div>
+{% endblock %}

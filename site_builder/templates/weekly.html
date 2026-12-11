@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Weekly digest · {{ site.name }}{% endblock %}
+{% block desc %}The week's most-discussed AI research, explained in plain English.{% endblock %}
+{% block main %}
+<section class="band page-head">
+  <div class="wrap">
+    <h1>The weekly digest</h1>
+    <p class="dek">Every week's articles in one place, most-discussed first. Read the top three and you're caught up.</p>
+  </div>
+</section>
+<div class="band">
+  <div class="wrap">
+    {% for w in weeks %}
+    <section class="week" id="{{ w.id }}">
+      <div class="week-head">
+        <h2>{{ w.label }}</h2>
+        <p class="muted">{{ w.articles|length }} article{{ 's' if w.articles|length != 1 }} · mostly {% for t, n in w.tags %}{{ t }}{{ ', ' if not loop.last }}{% endfor %}</p>
+      </div>
+      <ol class="week-list">
+        {% for a in w.articles %}
+        <li class="{{ 'top' if loop.index <= 3 }}">
+          <a href="{{ root }}a/{{ a.slug }}.html">
+            <span class="strip-tag">{{ a.tags|join(' · ') }}{% if a.kind == 'video' %} · Video{% endif %}</span>
+            <span class="strip-title">{{ a.headline }}</span>
+            <span class="week-one">{{ a.one_liner }}</span>
+            <span class="strip-meta">{{ a.minutes }} min · {{ a.difficulty|capitalize }} · {{ a.verdict_label }}{% if a.buzz %} · {{ a.buzz[0] }}{% endif %}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% else %}
+    <p class="muted">No articles yet.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

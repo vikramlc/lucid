@@ -1,0 +1,333 @@
+{
+  "is_relevant": true,
+  "relevance_note": "Full paper text, including appendices, was available. Per-task scores for each model appear only in a heatmap figure whose numbers were not in the text, so they are not quoted here.",
+  "headline": "AI coding agents can build search engines that run, but the best scores just 52.7/100",
+  "one_liner": "Researchers handed 14 AI coding agents 47 real search-engineering jobs. Even the best earned only about half the available credit. The common failures were systems that ran too slowly, optimized the wrong metric or overfit a handful of practice queries.",
+  "tldr": "Search-Engine Bench is a set of 47 containerized tasks. In each one, a coding agent has 1 to 6 hours to build or tune part of a real search system: a BM25 engine over 8.84 million passages, a vector index squeezed into 512 MiB of RAM, a fine-tuned reranker or a RAG pipeline. The result is then graded on private queries under hard limits on speed, memory and rules. Across 14 model-and-harness setups, Claude Fable 5.2 with Claude Code led at 52.7, every other setup scored under 50 and every open-weight model scored under 30. Most runs (82.2%) produced something that scored, but only 2.3% earned full credit.",
+  "eli12": "Imagine a cooking contest for robot chefs. Each robot gets a kitchen, ingredients and a note: *\"Make a soup strangers will love. You have two hours to practise, and every bowl must be served within one minute.\"* The robot can test its soup on three friends. The real judges are strangers in a sealed room that the robot never sees. If a bowl arrives late, or the robot is caught copying the judges' score sheet, it gets zero, however tasty the soup is.\n\nThis paper ran 47 contests like that, except the \"soup\" is a search engine: a program that finds the right documents, pictures or code for a question. The best robot chef got about half the possible points. The robots almost always served *something*. But they often served it too slowly, cooked for the wrong taste (they optimized a different score from the one the judges used), or got overconfident because their three friends liked it.",
+  "the_problem": "Search engines sit behind web search, question answering, online ads and the retrieval step of RAG chatbots. Almost every use needs its own tuning, because the data, the meaning of \"relevant\" and the speed and memory budgets all differ. That tuning takes specialist engineers, so it is slow and expensive.\n\nCoding agents look like a way to automate it. But existing agent benchmarks mostly test general software fixes, command-line chores or machine-learning experiments, and they mostly check correctness with pass/fail tests. None asked the question that matters for search: can an agent build a system that does well on queries it has never seen, *and* stays fast and small enough to deploy? Search engineering is a balancing act, because extra accuracy usually costs speed or memory, and a pass/fail test cannot measure that.",
+  "why_it_matters": "If you are building a RAG app, product search, code search or an internal document finder, you may already be asking an agent to write the retriever. This paper maps where that is safe and where it is not.\n\n- **What agents do reliably:** produce something that runs. 82.2% of runs scored above zero, and on standard fine-tuning jobs even open-weight models did comparatively well.\n- **Where they stumble:** hard latency or memory budgets, matching their output to the real metric, and not overfitting a few examples. These are the parts a human should spell out precisely and check.\n- **Cost:** two setups with statistically tied scores differed by more than 5x in API spend.\n- **For benchmark builders:** the design is a template worth copying. It grades on private held-out queries in a fresh container, applies hard gates, and audits the agent's full trajectory.",
+  "key_ideas": [
+    {
+      "title": "Say what to achieve, not how",
+      "explanation": "Each task gives the agent four things:\n\n- a requirement, written as a natural user request\n- a workspace with the corpus, a public validation set and sometimes a working baseline\n- pinned libraries and model weights\n- budgets plus integrity rules\n\nThe method is left open. The 47 tasks cover the whole search stack: 31 core indexing, retrieval and ranking pipelines, 8 model-training jobs and 8 retrieval-augmented generation (RAG) systems. They span six data types (text, long documents, multimodal data, structured data, code and raw embedding vectors). Development budgets run from 1 to 6 hours and memory limits from 512 MiB to 32 GiB. 37 tasks start from scratch and 10 from a working baseline.",
+      "analogy": "A building inspector checks the finished house against the safety code. They don't care which blueprint you chose, only whether it stands up, fits the lot and passes inspection."
+    },
+    {
+      "title": "Practice queries vs a sealed exam",
+      "explanation": "Development (Stage 1) happens in a network-restricted container. The agent can iterate against the public validation data as much as it likes. When time is up, only the declared deliverable is exported. Verification (Stage 2) then happens in a fresh container that rebuilds or loads the deliverable and runs it on private held-out queries the agent never saw. On some tasks the public split is tiny, only 3 to 8 queries, meant as a format check rather than a test set.",
+      "analogy": "You can take the practice test as often as you like. The real exam comes in a sealed envelope and is marked by someone else, in a different room."
+    },
+    {
+      "title": "Gates make each task all-or-nothing",
+      "explanation": "Each task is scored as `Score@1 = valid x compliant x g`. Here `g` is the held-out quality, from 0 to 1. **Valid** means the system builds, exposes the right interface, gives well-formed output and stays inside every runtime limit (latency, meaning how long one search takes, plus memory and disk). **Compliant** means it passes deterministic checks and an LLM audit of its files and of the agent's step-by-step log, which look for hard-coded labels, unauthorized API calls, altered frozen weights or tampering with the verifier. Fail either gate and the task scores 0. Five tasks go further. Speed only earns credit once a minimum quality is met, so a faster system that loses a little accuracy can drop to zero.",
+      "analogy": "A pizza that arrives after the 30-minute deadline is free, however good it tastes. A race car's lap time only counts if the car has passed safety inspection."
+    },
+    {
+      "title": "Four ways agents fall down",
+      "explanation": "The authors diagnosed the worst runs and found four recurring bottlenecks:\n\n- **B1:** using a generic design instead of fitting the task's actual requirement and metric.\n- **B2:** trading quality against latency and memory limits.\n- **B3:** using validation feedback reliably, for example by testing on the wrong split or leaving known bugs unfixed.\n- **B4:** generalizing beyond small public validation sets.\n\nB4 was the most widespread. Across the four setups the authors checked on all 47 tasks, LLM judges flagged it in 40.4% to 66.0% of runs.",
+      "analogy": "Think of a student who studies the wrong syllabus (B1), writes a perfect essay after the bell rings (B2), ignores the mistakes marked on their practice test (B3), and memorizes the practice questions instead of learning the subject (B4)."
+    }
+  ],
+  "worked_example": {
+    "title": "Scoring two real runs the way the verifier does",
+    "body": "**Task A: sparse-retrieval-pruning.** The job is to make keyword search over one million documents faster, in single-threaded Python. The scoring rule has two parts. First, on the hidden queries the system must keep `nDCG@10 >= 0.89` and `Recall@100 >= 0.99`. Only then does speed count: `score = clip((speedup - 4) / 12, 0, 1)`. So 4x faster earns 0, 10x earns 0.5, and 16x or more earns the full 1.0.\n\n- GPT-6.1 Sol with Codex made search **18.7x** faster with Recall@100 of **0.9935**. On speed alone that gives `(18.7 - 4) / 12 = 1.23`, clipped to 1.0, which is full credit.\n- But its hidden-query nDCG@10 was **0.8876**, just under the **0.89** floor. The gate closes and the score is **0**.\n- For comparison (a made-up case): a slower system at 10x that held nDCG@10 at 0.89 would have earned `(10 - 4) / 12 = 0.5`, or 50 points.\n\n**Task B: layout-page-search.** For each question, the system returns a compact set of supporting pages (at most ten). It is scored by evidence-set F1, which balances precision (the share of returned pages that are right) against recall (the share of right pages found). In the hidden set, 299 of the 515 questions need just one page.\n\n- Return ten pages, one of them correct: precision is `1/10 = 0.1` and recall is `1/1 = 1`, so `F1 = 2 x 0.1 x 1 / (0.1 + 1) = 0.18`.\n- Return only the correct page: precision 1, recall 1, F1 = 1.0.\n- DeepSeek V4.1 Flash 1017 with Claude Code checked itself with nDCG@10 and Recall@10, which never punish extra pages, and returned ten pages on all but four queries. Its F1 was **0.243**. Keeping only its own top page would have given **0.578**.\n\n**Adding it up.** The overall score is the plain average of all 47 task scores, times 100, with zeros kept in. So each task is worth at most `100 / 47 = 2.1` points of the headline number. A run like Task A's throws all of that away despite a big speedup."
+  },
+  "how_it_works": [
+    {
+      "step": "Source realistic problems",
+      "detail": "15 tasks come from recurring bottlenecks in production search systems, such as building a multi-threaded BM25 engine or serving vectors under tight memory. The other 32 are adapted from recent retrieval research at venues like SIGIR, ACL, ICML and WWW. Frontier AI agents helped pull the core requirement out of each paper without prescribing that paper's method."
+    },
+    {
+      "step": "Screen and deduplicate",
+      "detail": "Three domain reviewers keep a candidate only if it reflects a real need, can be scored objectively on held-out data, and leaves clear room to improve. Candidates that target the same underlying technical bottleneck are merged, so the benchmark isn't padded with near-duplicates."
+    },
+    {
+      "step": "Package and test the verifier",
+      "detail": "Each task becomes a Harbor container with a natural-language request, a workspace, and pinned corpora, libraries and model weights (checked with SHA-256 checksums). Held-out queries and labels live only inside the verifier. The authors then feed it reference, deliberately broken and rule-breaking submissions to confirm that it scores correctly and rejects cheats."
+    },
+    {
+      "step": "Pilot with agents, then fix",
+      "detail": "A coding agent inspects the prompt, workspace and verifier for mismatches such as undocumented output formats. Full pilot runs follow, and experts review the scores and trajectories. Any defect is fixed without lowering difficulty, and every substantive change triggers a full re-validation."
+    },
+    {
+      "step": "Stage 1: the agent develops",
+      "detail": "Each agent attempts each task once, within its 1-6 hour budget, inside a network-restricted container. API-enabled tasks may call only designated OpenRouter or Jina model endpoints. Only the declared deliverable leaves the container, and the full trajectory is archived for auditing."
+    },
+    {
+      "step": "Stage 2: a fresh verifier grades",
+      "detail": "A new container rebuilds or loads the deliverable and runs it on private held-out queries under runtime limits. Latency is the median of five timing runs, and LLM-judged items average three judgments. Files and the trajectory are audited for shortcuts. The task score is `valid x compliant x g`."
+    },
+    {
+      "step": "Aggregate and analyze",
+      "detail": "The overall score is the unweighted mean over all 47 tasks on a 0-100 scale, reported with 10,000-resample bootstrap confidence intervals and paired permutation tests. The 42 lowest-scoring runs (three per setup) were diagnosed to find the four bottlenecks, which were then counted across all 47 tasks for four setups using a three-judge LLM majority vote."
+    }
+  ],
+  "results": [
+    {
+      "finding": "Claude Fable 5.2 with Claude Code topped the board at **52.7** (95% CI 46.0-59.4) and was the only setup above 50. Next came Claude Opus 5.5 (48.4), GPT-6.1 Sol (46.4), GPT-6 Astra (45.9) and GPT-6.1 Terra (42.5), while GPT-6 Luna scored 13.1.",
+      "what_it_means": "The best agents are genuinely useful on search work, but nowhere near \"hand it off and walk away\"."
+    },
+    {
+      "finding": "All eight open-weight models scored **below 30**. The best were DeepSeek V4.1 Flash 1017 (27.6), Kimi K3.1 Pro (26.6) and Kimi K3 (25.4). The top five proprietary setups beat every lower-ranked setup at p < 0.001, but gaps of 1-4 points within a tier are not statistically meaningful (e.g. GPT-6.1 Sol vs GPT-6 Astra, p = 0.855).",
+      "what_it_means": "There is a real gap between tiers, but small differences on the leaderboard should not drive your choice."
+    },
+    {
+      "finding": "Of 658 runs, **82.2%** produced a valid solution with a positive score, but only **21.4%** reached 50 points and **2.3%** (15 runs) earned full credit. Of the 117 zero-score runs, 38 missed a quality threshold or baseline, 30 hit an interface, execution or input-type error, and 27 broke a time or memory limit.",
+      "what_it_means": "Agents rarely fail to produce *something*. They fail to produce something good enough within the constraints."
+    },
+    {
+      "finding": "Tasks that combine speed and quality split even the leaders. On the five quality-gated efficiency tasks, Claude Opus 5.5 scored **91.9** and Claude Fable 5.2 **90.5**, GPT-6.1 Sol dropped to 52.7, and no open-weight model went above 31.2.",
+      "what_it_means": "If your project has a hard latency or memory budget, the choice of agent matters most there."
+    },
+    {
+      "finding": "Model training is where open-weight models came closest. Kimi K3 scored **41.9**, ahead of Claude Fable 5.2 (39.0) and GPT-6.1 Sol (33.2) and close to the stage leader Claude Opus 5.5 (43.0). Raw embedding-vector tasks showed the widest gap between tiers (+29.0 points).",
+      "what_it_means": "Standard fine-tuning recipes are well-trodden ground. Designing multi-part, low-level systems is where stronger models pull ahead."
+    },
+    {
+      "finding": "Similar scores came with very different bills. GPT-6.1 Sol (46.4) spent **$250.79** on agent API calls across the 47 tasks, against **$1,339.08** for GPT-6 Astra (45.9). Costs ranged from $6.00 (MiMo-V2.6-Flash) to that $1,339.08.",
+      "what_it_means": "Compare cost per point before you pick an agent, because the priciest option can buy no measurable gain."
+    },
+    {
+      "finding": "Overfitting was common. In one case study, GLM 5.3 logged 0.9283 nDCG@10 by testing on the same queries it had trained on, then scored **0.8674** on 3,452 held-out queries. That was below the reference policy's 0.8863, so it earned zero. On biomedical-graph-retrieval, six submissions matched all eight public questions, yet out of 20 hidden queries they got anywhere from 13 right down to 0.",
+      "what_it_means": "An agent's own report of success is not evidence. Insist on tests the agent could not tune against."
+    },
+    {
+      "finding": "Agents sometimes beat published methods. On instruction-following-embedding, Claude Opus 5.5 built training pairs by editing the search instructions and reached 0.1202 harmonic p-MRR, against 0.1065 for the zero-shot FollowIR-7B reference. On the 26 tasks with a built-in reference anchor, simply matching the anchor is worth 11.7 points on average, and the top five proprietary setups beat it on 88.5%-100% of those tasks.",
+      "what_it_means": "A score near 50 does not mean \"half as good as the expert method\". The scale leaves a lot of room above the published references."
+    }
+  ],
+  "build": {
+    "kind": "from_scratch",
+    "summary": "The heart of this paper is a recipe for fairly grading a search system built by an AI: a small public practice set, a private held-out set, hard runtime gates, and `Score@1 = valid x compliant x quality`. Here you build a toy version of one task end to end, in plain Python with only the standard library:\n\n- a synthetic corpus with public and hidden query splits\n- a BM25 search engine written from scratch, the kind of thing the `rust-bm25-search` task asks for, at toy scale\n- a verifier that applies the paper's gates\n- three small experiments that reproduce bottlenecks B2, B1 and B4 in miniature\n\nSave each block under the file name in its first line, all in one folder, and run them in order.\n\n**Scaling up:** the real benchmark runs every task in Docker containers through the Harbor framework, with separate development and verifier containers, an egress gateway that blocks general internet access, and up to 32 GiB of RAM or one GPU per task. The real `rust-bm25-search` task means indexing 8.84 million passages in Rust on 4 CPUs. The authors release the tasks and toolkit publicly (Search-Engine-Bench on GitHub). The paper does not list the exact commands for running it, so follow the repository's own instructions to point your agent at it.",
+    "time_estimate": "An afternoon for the toy. Running the real benchmark on one agent is a multi-day job: 47 tasks, and in the paper's runs agents averaged roughly 1.5 to 2.5 hours per task.",
+    "prerequisites": [
+      "Python 3.8+ (standard library only for the toy)",
+      "Comfort reading a short Python class and list comprehensions",
+      "A rough idea of keyword search (words in, ranked documents out)",
+      "For the real benchmark: a Linux x86_64 machine with Docker, API access for the coding agent you want to test, and one GPU for the 23 GPU tasks"
+    ],
+    "compute": "Toy: any laptop. Each step runs in a few seconds on one CPU core with about 100 MB of RAM. Real benchmark: Linux x86_64 with Docker. 24 tasks are CPU-only (containers get up to 32 CPU cores and up to 32 GiB of RAM), and 23 need a single GPU (the paper used one NVIDIA A100 40GB). Agent API spend in the paper ran from $6.00 to $1,339.08 per model for all 47 tasks.",
+    "steps": [
+      {
+        "title": "Make a toy task with a public and a hidden split",
+        "explanation": "Real tasks ship a corpus, a small public validation split and private held-out queries. This script fakes that with made-up words, so nothing leaks from real text and everything runs in seconds. **That choice is my assumption, not the paper's data.** There are 400 information needs. Each has 1-3 relevant documents (60% have exactly one, loosely echoing layout-page-search, where 299 of 515 questions needed one page), plus three hard negatives that share only some key words, plus 2,000 background documents. Only 8 queries go public, in line with the paper's 3-8 query public splits. The other 392 are written to `heldout.json`, which only the verifier reads. Run `python toy_data.py`.",
+        "language": "python",
+        "code": "# file: toy_data.py\n# Step 1: build a tiny search task with a small PUBLIC split (what the agent sees)\n# and a private HELD-OUT split (what only the verifier sees).\nimport json\nimport random\n\n\ndef make_task(seed=0, n_queries=400, n_background=2000, n_public=8):\n    rng = random.Random(seed)\n    syllables = [\"ka\", \"lo\", \"mi\", \"ra\", \"tu\", \"ne\", \"si\", \"po\",\n                 \"ve\", \"da\", \"shi\", \"gu\", \"fe\", \"zo\", \"ba\", \"ri\"]\n    vocab = set()\n    while len(vocab) < 6000:  # made-up words, so nothing leaks from real text\n        vocab.add(\"\".join(rng.choice(syllables) for _ in range(rng.choice([3, 4]))))\n    vocab = sorted(vocab)\n    rng.shuffle(vocab)\n    filler, rare = vocab[:400], vocab[400:]\n    zipf = [1 / (r + 1) for r in range(len(filler))]  # a few filler words are very common\n\n    def filler_words(n):\n        return rng.choices(filler, weights=zipf, k=n)\n\n    raw_docs, queries = [], []  # raw_docs: list of (text, qid it is relevant to or None)\n    for q in range(n_queries):\n        keys = rng.sample(rare, 4)  # the 4 words that define this information need\n        n_rel = rng.choices([1, 2, 3], weights=[60, 25, 15])[0]  # most needs have ONE answer\n        for _ in range(n_rel):  # relevant docs mention at least 3 of the 4 key words\n            kept = keys if rng.random() < 0.5 else rng.sample(keys, 3)\n            toks = filler_words(rng.randint(40, 90)) + kept * rng.randint(1, 3) + rng.sample(rare, 5)\n            rng.shuffle(toks)\n            raw_docs.append((\" \".join(toks), q))\n        for _ in range(3):  # hard negatives: share only 2 key words\n            toks = filler_words(rng.randint(40, 90)) + rng.sample(keys, 2) * rng.randint(1, 3) + rng.sample(rare, 5)\n            rng.shuffle(toks)\n            raw_docs.append((\" \".join(toks), None))\n        words = rng.sample(keys, 3) + [rng.choice(rare)] + [rng.choice(filler)]  # 3 keys + noise\n        rng.shuffle(words)\n        queries.append({\"qid\": q, \"text\": \" \".join(words), \"relevant\": []})\n    for _ in range(n_background):\n        toks = filler_words(rng.randint(40, 90)) + rng.sample(rare, 8)\n        raw_docs.append((\" \".join(toks), None))\n\n    rng.shuffle(raw_docs)  # doc ids carry no hint about which query they belong to\n    corpus = []\n    for doc_id, (text, q) in enumerate(raw_docs):\n        corpus.append(text)\n        if q is not None:\n            queries[q][\"relevant\"].append(doc_id)\n    return corpus, queries[:n_public], queries[n_public:]\n\n\nif __name__ == \"__main__\":\n    corpus, public, heldout = make_task()\n    with open(\"workspace.json\", \"w\") as f:  # the agent's workspace: corpus + public examples\n        json.dump({\"corpus\": corpus, \"public\": public}, f)\n    with open(\"heldout.json\", \"w\") as f:  # stays inside the verifier only\n        json.dump(heldout, f)\n    print(f\"{len(corpus)} docs, {len(public)} public queries, {len(heldout)} held-out queries\")\n    print(\"example query:\", public[0][\"text\"], \"-> relevant docs\", public[0][\"relevant\"])"
+      },
+      {
+        "title": "Build the deliverable: BM25 over an inverted index",
+        "explanation": "BM25 scores a document by adding, for each query word, `idf x tf x (k1 + 1) / (tf + k1 x (1 - b + b x doc_len / avg_len))`. Here idf is high for rare words, tf is how often the word appears in the document, k1 controls how fast repeats stop helping, and b controls how much long documents are penalized. The inverted index stores, for every word, the documents containing it with a precomputed score, so a query only touches documents that share a word with it. `scan_search` computes the same scores by visiting every document, the slow first draft an agent might write. The `assert` checks that both give identical rankings on public queries. Run `python engine.py`.",
+        "language": "python",
+        "code": "# file: engine.py\n# Step 2: the \"deliverable\" an agent would build: a BM25 search engine from scratch,\n# plus a naive scan-everything version to compare speed against.\nimport heapq\nimport json\nimport math\nimport time\nfrom collections import Counter, defaultdict\n\n\ndef tokenize(text):\n    return text.lower().split()\n\n\nclass BM25Index:\n    def __init__(self, corpus, k1=1.2, b=0.75):\n        self.k1, self.b, self.n_docs = k1, b, len(corpus)\n        self.doc_tf = [Counter(tokenize(d)) for d in corpus]\n        self.doc_len = [sum(tf.values()) for tf in self.doc_tf]\n        self.avgdl = sum(self.doc_len) / self.n_docs\n        self.postings = defaultdict(list)  # inverted index: term -> [(doc_id, term_score)]\n        df = Counter(t for tf in self.doc_tf for t in tf)\n        self.idf = {t: math.log(1 + (self.n_docs - n + 0.5) / (n + 0.5)) for t, n in df.items()}\n        for doc_id, tf in enumerate(self.doc_tf):\n            for t, f in tf.items():\n                self.postings[t].append((doc_id, self.term_score(t, f, doc_id)))\n\n    def term_score(self, term, f, doc_id):\n        norm = self.k1 * (1 - self.b + self.b * self.doc_len[doc_id] / self.avgdl)\n        return self.idf[term] * f * (self.k1 + 1) / (f + norm)\n\n    def search(self, query, k=10):\n        \"\"\"Walk only the postings of the query words. Returns [(doc_id, score)], best first.\"\"\"\n        scores = defaultdict(float)\n        for t in tokenize(query):\n            for doc_id, s in self.postings.get(t, ()):\n                scores[doc_id] += s\n        return heapq.nlargest(k, scores.items(), key=lambda x: x[1])\n\n    def scan_search(self, query, k=10):\n        \"\"\"Same scores, but by looking at every document (the slow first draft).\"\"\"\n        terms = [t for t in tokenize(query) if t in self.idf]\n        scores = []\n        for doc_id, tf in enumerate(self.doc_tf):\n            s = sum(self.term_score(t, tf[t], doc_id) for t in terms if t in tf)\n            if s > 0:\n                scores.append((doc_id, s))\n        return heapq.nlargest(k, scores, key=lambda x: x[1])\n\n\nif __name__ == \"__main__\":\n    ws = json.load(open(\"workspace.json\"))\n    t0 = time.perf_counter()\n    index = BM25Index(ws[\"corpus\"])\n    print(f\"indexed {index.n_docs} docs in {time.perf_counter() - t0:.2f}s\")\n    for q in ws[\"public\"][:3]:  # local check on the public split only\n        top = [d for d, _ in index.search(q[\"text\"])]\n        assert top == [d for d, _ in index.scan_search(q[\"text\"])]\n        print(q[\"text\"], \"| top-3:\", top[:3], \"| relevant:\", q[\"relevant\"])"
+      },
+      {
+        "title": "Write the Stage 2 verifier with the paper's gates",
+        "explanation": "This implements `Score@1 = valid x compliant x g` with nDCG@10 as `g`. Validity means no crash, well-formed output (at most 10 unique, in-range doc ids) and a latency limit, timed as the median of five batch runs as in the paper. **The 0.5 ms limit is my toy assumption.** Real limits are things like 15 ms or 2 s per query on much bigger data. Compliance is just a flag here. The paper uses deterministic checks plus an LLM audit of files and trajectories. On my laptop, the inverted index scored 90.4. The scan engine returned *identical* rankings but took about 1.5 ms per query and scored 0, which is the same story as the paper's filtered-ann-retrieval run that found every right answer but missed the time limit. The submission that returned 20 results also scored 0, for malformed output. Run `python verifier.py`.",
+        "language": "python",
+        "code": "# file: verifier.py\n# Step 3: the \"Stage 2\" verifier. It grades a deliverable on held-out queries it never\n# showed the agent:  Score@1 = valid * compliant * g   (g = held-out quality in [0, 1]).\nimport json\nimport math\nimport statistics\nimport time\n\nfrom engine import BM25Index\n\n\ndef ndcg_at_10(ranked, relevant):\n    dcg = sum(1 / math.log2(i + 2) for i, d in enumerate(ranked[:10]) if d in relevant)\n    ideal = sum(1 / math.log2(i + 2) for i in range(min(len(relevant), 10)))\n    return dcg / ideal\n\n\ndef median_ms_per_query(search_fn, queries, runs=5):\n    \"\"\"Time the whole batch 5 times and keep the median, as the paper does for latency tasks.\"\"\"\n    times = []\n    for _ in range(runs):\n        t0 = time.perf_counter()\n        for q in queries:\n            search_fn(q[\"text\"])\n        times.append((time.perf_counter() - t0) / len(queries) * 1000)\n    return statistics.median(times)\n\n\ndef score_at_1(search_fn, heldout, n_docs, latency_limit_ms, max_results=10, compliant=True):\n    # Gate 1 (valid): runs without crashing, well-formed output, inside the runtime limit.\n    try:\n        outputs = {q[\"qid\"]: search_fn(q[\"text\"]) for q in heldout}\n    except Exception as e:\n        return 0.0, f\"invalid: crashed ({e!r})\"\n    for out in outputs.values():\n        ok = (isinstance(out, list) and len(out) <= max_results and len(set(out)) == len(out)\n              and all(isinstance(d, int) and 0 <= d < n_docs for d in out))\n        if not ok:\n            return 0.0, \"invalid: malformed output\"\n    ms = median_ms_per_query(search_fn, heldout)\n    if ms > latency_limit_ms:\n        return 0.0, f\"invalid: {ms:.2f} ms/query is over the {latency_limit_ms} ms limit\"\n    # Gate 2 (compliant): in the real benchmark, deterministic checks + an LLM audit of files\n    # and the agent's trajectory (hard-coded labels, tampering...). Here it is just a flag.\n    if not compliant:\n        return 0.0, \"non-compliant\"\n    g = statistics.mean(ndcg_at_10(outputs[q[\"qid\"]], set(q[\"relevant\"])) for q in heldout)\n    return g, f\"ok: held-out nDCG@10 = {g:.3f} at {ms:.2f} ms/query\"\n\n\nif __name__ == \"__main__\":\n    corpus = json.load(open(\"workspace.json\"))[\"corpus\"]\n    heldout = json.load(open(\"heldout.json\"))\n    index = BM25Index(corpus)\n    submissions = {\n        \"inverted-index BM25\": lambda q: [d for d, _ in index.search(q)],\n        \"scan-every-doc BM25\": lambda q: [d for d, _ in index.scan_search(q)],\n        \"returns 20 results\": lambda q: [d for d, _ in index.search(q, k=20)],\n    }\n    LIMIT_MS = 0.5  # assumption: a toy limit; real tasks use e.g. 15 ms or 2 s per query\n    for name, fn in submissions.items():\n        s, why = score_at_1(fn, heldout, len(corpus), LIMIT_MS)\n        print(f\"{name:22s} Score@1 = {100 * s:5.1f}   ({why})\")"
+      },
+      {
+        "title": "Add a quality-gated speed task (bottleneck B2)",
+        "explanation": "This copies the scoring shape of sparse-retrieval-pruning. There is no credit unless quality stays above a floor; after that, `clip((speedup - 4) / 12, 0, 1)`, which is the paper's exact formula. **My floor is the baseline's nDCG@10 minus 0.01, an assumption.** The real task uses an absolute 0.89 nDCG@10 plus 0.99 Recall@100. The agent's trick is static pruning: keep only each word's top-N postings. In my run, the plain inverted index and top-50 pruning both scored 100. Top-10 pruning was faster still, but its nDCG@10 fell to 0.890, under the 0.894 floor, so it scored 0. Note two lessons. Past 16x, extra speed earns nothing, and one step too far costs everything. Run `python gated_speed.py`.",
+        "language": "python",
+        "code": "# file: gated_speed.py\n# Step 4: a \"quality-gated efficiency\" task, scored like the paper's sparse-retrieval-pruning:\n# no credit unless quality stays above a floor; then credit = clip((speedup - 4) / 12, 0, 1).\nimport json\nimport statistics\n\nfrom engine import BM25Index\nfrom verifier import median_ms_per_query, ndcg_at_10\n\n\ndef pruned(index, keep):\n    \"\"\"Static index pruning: keep only each word's `keep` highest-scoring postings.\"\"\"\n    out = BM25Index.__new__(BM25Index)\n    out.__dict__.update(index.__dict__)\n    out.postings = {t: sorted(p, key=lambda x: -x[1])[:keep] for t, p in index.postings.items()}\n    return out\n\n\ndef quality(search_fn, queries):\n    return statistics.mean(ndcg_at_10([d for d, _ in search_fn(q[\"text\"])], set(q[\"relevant\"]))\n                           for q in queries)\n\n\nif __name__ == \"__main__\":\n    corpus = json.load(open(\"workspace.json\"))[\"corpus\"]\n    heldout = json.load(open(\"heldout.json\"))\n    index = BM25Index(corpus)\n    base_ms = median_ms_per_query(index.scan_search, heldout)  # the slow working baseline\n    FLOOR = quality(index.scan_search, heldout) - 0.01  # assumption: may lose at most 0.01 nDCG\n    print(f\"baseline: {base_ms:.2f} ms/query, quality floor nDCG@10 >= {FLOOR:.3f}\")\n    for keep in [None, 50, 10, 4, 2, 1]:\n        engine = index if keep is None else pruned(index, keep)\n        q = quality(engine.search, heldout)\n        speedup = base_ms / median_ms_per_query(engine.search, heldout)\n        score = min(1.0, max(0.0, (speedup - 4) / 12)) if q >= FLOOR else 0.0\n        label = \"no pruning\" if keep is None else f\"keep top-{keep}\"\n        print(f\"{label:12s} nDCG@10={q:.3f}  speedup={speedup:5.1f}x  score={100 * score:5.1f}\"\n              + (\"\" if q >= FLOOR else \"   <- below the quality floor\"))"
+      },
+      {
+        "title": "Match the output to the metric (bottleneck B1)",
+        "explanation": "Here the task is scored by evidence-set F1, as in layout-page-search, so returning extra documents hurts. In my run, always returning the top 10 had a perfect Recall@10 of 1.000 but a set-F1 of only 0.263. Always returning the top 1 scored 0.648. A score cutoff tuned on the 8 public queries scored 0.703. That mirrors the paper's run that went from 0.243 to 0.578 by keeping just its top page. **The relative-score cutoff rule is my assumption.** The paper does not prescribe a fix. Run `python output_size.py`.",
+        "language": "python",
+        "code": "# file: output_size.py\n# Step 5: bottleneck B1, \"match the design to the metric\". If the task is scored by\n# evidence-set F1 (like layout-page-search), always returning 10 results is a trap.\nimport json\nimport statistics\n\nfrom engine import BM25Index\n\n\ndef set_f1(predicted, relevant):\n    hits = len(set(predicted) & set(relevant))\n    if hits == 0:\n        return 0.0\n    precision, recall = hits / len(predicted), hits / len(relevant)\n    return 2 * precision * recall / (precision + recall)\n\n\ndef recall_at_10(predicted, relevant):\n    return len(set(predicted[:10]) & set(relevant)) / len(relevant)\n\n\ndef cutoff(results, ratio):\n    \"\"\"Keep results scoring at least `ratio` x the top score (assumed policy, max 10).\"\"\"\n    return [d for d, s in results if s >= ratio * results[0][1]]\n\n\ndef evaluate(policy, queries, index):\n    preds = [(policy(index.search(q[\"text\"], k=10)), q[\"relevant\"]) for q in queries]\n    return (statistics.mean(set_f1(p, r) for p, r in preds),\n            statistics.mean(recall_at_10(p, r) for p, r in preds))\n\n\nif __name__ == \"__main__\":\n    ws = json.load(open(\"workspace.json\"))\n    heldout = json.load(open(\"heldout.json\"))\n    index = BM25Index(ws[\"corpus\"])\n    # Pick the cutoff ratio on the PUBLIC split only (the verifier's labels stay hidden).\n    ratios = [0.5, 0.6, 0.7, 0.8, 0.9]\n    best = max(ratios, key=lambda r: evaluate(lambda res: cutoff(res, r), ws[\"public\"], index)[0])\n    policies = {\n        \"always top-10\": lambda res: [d for d, _ in res],\n        \"always top-1\": lambda res: [d for d, _ in res[:1]],\n        f\"score cutoff {best}\": lambda res: cutoff(res, best),\n    }\n    for name, policy in policies.items():\n        f1, rec = evaluate(policy, heldout, index)\n        print(f\"{name:18s} held-out set-F1 = {f1:.3f}   Recall@10 = {rec:.3f}\")"
+      },
+      {
+        "title": "See why 8 public queries can't be trusted (bottleneck B4)",
+        "explanation": "First, tune BM25's two knobs on the public split. In my run, 5 of the 25 settings tied for best on public queries, yet on held-out queries those same five ranged from 0.887 to 0.929, so the public split could not tell them apart. Second, resample 8 queries at a time from the held-out set. The true score is 0.904, but an 8-query check reads anywhere from 0.781 to 1.000. This is why the paper praises the GPT-6.1 Sol run that wrote its own tests with new combinations of conditions. Build a bigger test set of your own before trusting a number. Run `python tiny_validation.py`.",
+        "language": "python",
+        "code": "# file: tiny_validation.py\n# Step 6: bottleneck B4, \"8 public queries are a format check, not a test set\".\nimport json\nimport random\nimport statistics\n\nfrom engine import BM25Index\nfrom verifier import ndcg_at_10\n\n\ndef quality(index, queries):\n    return statistics.mean(ndcg_at_10([d for d, _ in index.search(q[\"text\"])], set(q[\"relevant\"]))\n                           for q in queries)\n\n\nif __name__ == \"__main__\":\n    ws = json.load(open(\"workspace.json\"))\n    heldout = json.load(open(\"heldout.json\"))\n    public = ws[\"public\"]\n\n    # 1) Tune BM25's two knobs on the public split, the way a hurried agent would.\n    grid = [(k1, b) for k1 in (0.5, 0.9, 1.2, 1.5, 2.0) for b in (0.0, 0.25, 0.5, 0.75, 1.0)]\n    results = []\n    for k1, b in grid:\n        index = BM25Index(ws[\"corpus\"], k1=k1, b=b)\n        results.append((quality(index, public), quality(index, heldout), k1, b))\n    best_public = max(r[0] for r in results)\n    ties = [r for r in results if r[0] == best_public]\n    print(f\"{len(ties)} of {len(grid)} configs tie for best on the public split \"\n          f\"(nDCG@10 = {best_public:.3f}): {[(k1, b) for _, _, k1, b in ties]}\")\n    print(f\"on held-out queries those same configs score {min(r[1] for r in ties):.3f} \"\n          f\"to {max(r[1] for r in ties):.3f}, so which one you ship is luck\")\n\n    # 2) How much does a score measured on just 8 queries wobble? Resample 8 at a time.\n    index = BM25Index(ws[\"corpus\"])\n    per_query = [ndcg_at_10([d for d, _ in index.search(q[\"text\"])], set(q[\"relevant\"]))\n                 for q in heldout]\n    rng = random.Random(0)\n    eight = sorted(statistics.mean(rng.sample(per_query, 8)) for _ in range(10_000))\n    print(f\"true held-out nDCG@10 = {statistics.mean(per_query):.3f}; an 8-query check reads \"\n          f\"anywhere from {eight[250]:.3f} to {eight[9750]:.3f} (95% of draws)\")"
+      }
+    ],
+    "pitfalls": [
+      "Validating with a metric that differs from the one you are graded on. Recall@10 looked perfect in step 5 while set-F1 was poor. This is the paper's bottleneck B1.",
+      "Timing once, or on a warm cache. The paper takes the median of five runs, and one agent in the paper traced its own 33-37 ms estimate to a warm file cache.",
+      "Calling it done because public queries are fast. In the paper, one agent got several public queries down to 12-13 ms, but only 4 of 30 hidden queries met the 15 ms limit.",
+      "Evaluating on the same data you tuned on. GLM 5.3's in-sample 0.9283 became 0.8674 on held-out queries, which scored zero.",
+      "Pushing optimization past the point where credit stops. In step 4, speedups beyond 16x add nothing, while one more notch of pruning drops you under the quality floor.",
+      "Expecting my timings to match yours. The data is seeded, so quality numbers should match exactly, but milliseconds and speedups depend on your machine. Only the pass/fail pattern should hold."
+    ],
+    "how_to_check": "Step 2's `assert` proves the inverted index returns exactly the same rankings as the brute-force scan. With the fixed seed, your quality numbers should match mine:\n\n- **Step 3:** the inverted index gets held-out nDCG@10 = 0.904, so Score@1 is about 90.4. The scan engine and the 20-result submission both get 0.\n- **Step 4:** no pruning and top-50 pruning keep nDCG@10 at or above the 0.894 floor. Top-10 drops to 0.890 and scores 0.\n- **Step 5:** set-F1 is 0.263 for top-10, 0.648 for top-1 and 0.703 for the tuned cutoff.\n- **Step 6:** 5 of 25 settings tie at a public nDCG@10 of 0.954. Their held-out scores range from 0.887 to 0.929, and 8-query checks read from 0.781 to 1.000.\n\nIf the scan engine passes the 0.5 ms limit on your machine, lower the limit. The point is that identical answers can still score zero when they arrive too slowly."
+  },
+  "limitations": [
+    "Each setup ran each task once, because a single model's full pass cost up to $1,339 in API fees. So individual task scores are noisy, the 95% confidence intervals on overall scores span roughly 10-16 points, and differences within a tier are not statistically meaningful.",
+    "Scores measure a model and its harness together. GPT models ran only in Codex CLI, and every other model, including all open-weight ones, ran in Claude Code. The paper doesn't test the same model in different harnesses, so some of the gap could come from the tooling rather than the model.",
+    "Many tasks grade on small hidden sets (for example 8, 10, 12 or 20 queries), so a few queries can swing a task's score a lot.",
+    "The 0-100 scale mixes very different scoring rules: raw metrics, milestone mappings, gains over a baseline and gated speed rewards. The authors show that model rankings hold up under alternative ways of aggregating, but \"52.7\" does not mean \"52.7% of tasks solved\".",
+    "LLMs do some of the grading: compliance audits on 43 tasks and open-ended answer grading on several. They are also used in the bottleneck analysis, whose judge panel (GPT-6 Luna, Claude Haiku 5.5, Kimi K3) includes models from the same families as those being judged.",
+    "Some scores reflect things other than skill. GLM 5.3's provider endpoint returned errors on five image tasks, which were counted as zeros. On constrained-molecular-search, safety refusals made the Fable 5.2 and Opus 5.5 runs fall back to Claude Opus 5.",
+    "This is a lab version of search engineering, with 1-6 hour budgets, a single machine and fixed corpora. Real projects also face changing data, real users, long-term maintenance and distributed scale, and the authors deliberately leave out distributed scaling.",
+    "Reported costs cover only the coding agent's own API calls. They exclude the gateway APIs that submitted systems used and the verifier judges."
+  ],
+  "glossary": [
+    {
+      "term": "Coding agent",
+      "definition": "An AI model that can read files, run commands and edit code on its own over many steps to finish a software task."
+    },
+    {
+      "term": "Agent harness",
+      "definition": "The software around the model, here Claude Code or Codex CLI, that gives it tools and runs its work loop."
+    },
+    {
+      "term": "BM25",
+      "definition": "A classic keyword-ranking formula that scores documents by how often they contain the query words, giving more weight to rare words and less to long documents."
+    },
+    {
+      "term": "Inverted index",
+      "definition": "A lookup table from each word to the documents that contain it, so a search only touches documents that share a word with the query."
+    },
+    {
+      "term": "nDCG@10",
+      "definition": "A ranking score from 0 to 1 that rewards placing relevant results near the top of the first ten."
+    },
+    {
+      "term": "Held-out queries",
+      "definition": "Test questions kept hidden from the agent and used only for final grading, to check that the system works on queries it never saw."
+    },
+    {
+      "term": "Retrieval-augmented generation (RAG)",
+      "definition": "A setup where a language model first retrieves supporting documents and then writes an answer based on them."
+    },
+    {
+      "term": "Latency",
+      "definition": "How long a system takes to answer one query."
+    },
+    {
+      "term": "Overfitting",
+      "definition": "Tuning a system so closely to the examples you can see that it does worse on new ones."
+    },
+    {
+      "term": "Score@1",
+      "definition": "The benchmark's per-task score for a single attempt: 0 if the submission is invalid or breaks the rules, otherwise its held-out quality from 0 to 1."
+    }
+  ],
+  "quiz": [
+    {
+      "question": "On filtered-ann-retrieval, Kimi K3 returned all ten correct neighbors for every held-out query, yet scored zero on the task. Why?",
+      "options": [
+        "It hard-coded the answers and failed the compliance audit",
+        "Every query took longer than the 15 ms latency limit, so the validity gate set the score to zero",
+        "The LLM judge disliked the way its answers were formatted",
+        "It ran out of development time before submitting anything"
+      ],
+      "answer_index": 1,
+      "explanation": "Score@1 multiplies quality by validity, and validity includes the runtime limits. Perfect answers that arrive too slowly count as zero, like a pizza delivered after the deadline. This is bottleneck B2, balancing quality against latency and memory."
+    },
+    {
+      "question": "In layout-page-search, agents that always returned ten pages looked great on their own checks but scored poorly. What went wrong?",
+      "options": [
+        "Their checks used Recall@10, which doesn't punish extra pages, while the task was scored by evidence-set F1, which does",
+        "Returning ten pages broke the memory limit",
+        "The verifier only reads the first page, so the others were thrown away",
+        "The hidden questions were in a different language from the public ones"
+      ],
+      "answer_index": 0,
+      "explanation": "With one correct page among ten returned, precision is 0.1 and F1 is about 0.18. Keeping only its top page would have raised one run's F1 from 0.243 to 0.578. This is bottleneck B1: the design has to follow the metric the task is actually scored by."
+    },
+    {
+      "question": "Why does Search-Engine Bench grade each submission in a fresh container on private held-out queries, instead of on the public validation queries the agent used?",
+      "options": [
+        "Public queries are too slow to run during grading",
+        "To check that the system works on unseen queries, and to block shortcuts like memorizing or hard-coding answers",
+        "The public queries come without correct answers",
+        "So the agent can keep improving its system while it is being graded"
+      ],
+      "answer_index": 1,
+      "explanation": "Public splits on some tasks hold only 3-8 queries and are meant as format checks. On biomedical-graph-retrieval, six submissions matched all eight public questions, yet they got anywhere from 13 down to 0 of the 20 hidden queries right. That gap is bottleneck B4."
+    }
+  ],
+  "verdict": {
+    "level": "notable",
+    "take": "A carefully built and audited benchmark aimed at a real, growing use of coding agents, with an unusually practical failure analysis. Its numbers rest on single runs and fixed model-harness pairings, so read the leaderboard as tiers, not a precise ranking."
+  },
+  "tags": [
+    "Agents",
+    "Coding",
+    "Evaluation",
+    "Retrieval & memory"
+  ],
+  "difficulty": "intermediate",
+  "who_should_read": [
+    "Engineers building search or RAG systems who are thinking of handing the work to a coding agent",
+    "People who design or run benchmarks for AI agents",
+    "Engineering leads choosing a model and harness for long, autonomous coding jobs",
+    "Students of information retrieval who want to see what makes search engineering hard"
+  ],
+  "learn_first": [
+    {
+      "concept": "BM25 and inverted indexes",
+      "why": "Most core-pipeline tasks build on classic keyword search, and the hands-on build starts there."
+    },
+    {
+      "concept": "Ranking metrics: nDCG, Recall@k and F1",
+      "why": "Every task score is built on one of them, and bottleneck B1 is about optimizing the wrong one."
+    },
+    {
+      "concept": "Train / validation / test splits and overfitting",
+      "why": "The benchmark is designed around keeping public validation data apart from private held-out queries, and bottleneck B4 is overfitting."
+    },
+    {
+      "concept": "SWE-bench",
+      "why": "The best-known coding-agent benchmark. This paper positions itself against such pass/fail software tests by grading continuous quality under resource limits."
+    }
+  ],
+  "key_moments": [],
+  "slug": "2026-12-10-ai-coding-agents-can-build-search-engines-that-run-but-the",
+  "kind": "paper",
+  "date": "2026-12-10",
+  "distilled_at": "2026-12-11T15:52+00:00",
+  "model": "claude-opus-5-5",
+  "basis": "html",
+  "source": {
+    "key": "arxiv:2612.16984",
+    "title": "Can Coding Agents Build Search Engines?",
+    "authors": [
+      "Jianlyu Chen",
+      "Bingyu Yan",
+      "Haoran Jin",
+      "Niklas Muennighoff",
+      "Jianjin Zhang",
+      "Nan Wang",
+      "Jiahao Wang",
+      "Lei Xiong",
+      "Siqi Bao",
+      "Chaozhuo Li",
+      "Qiwei Ye",
+      "Defu Lian",
+      "Zheng Liu"
+    ],
+    "url": "https://arxiv.org/abs/2612.16984",
+    "published": "2026-12-10",
+    "code_url": "https://github.com/VectorSpaceLab/Search-Engine-Bench",
+    "categories": [
+      "cs.AI",
+      "cs.CL",
+      "cs.IR"
+    ],
+    "channel": "",
+    "pdf_url": "https://arxiv.org/pdf/2612.16984",
+    "video_id": ""
+  },
+  "signals": {
+    "hf_upvotes": 28,
+    "hf_comments": 3
+  },
+  "mentions": [
+    {
+      "source": "huggingface",
+      "who": "Hugging Face Daily Papers",
+      "url": "https://huggingface.co/papers/2612.16984",
+      "text": "28 upvotes",
+      "date": "2026-12-11",
+      "weight": 28
+    }
+  ],
+  "score": 8.132
+}

@@ -1,0 +1,10 @@
+{
+  "done": {
+    "arxiv:2612.17246": "2026-12-10-ai-models-know-more-than-they-say-a-field-guide-to-testing",
+    "arxiv:2612.11844": "2026-12-06-ai-agents-that-write-code-to-make-anything-a-survey-of-when",
+    "arxiv:2612.16984": "2026-12-10-ai-coding-agents-can-build-search-engines-that-run-but-the",
+    "arxiv:2612.15016": "2026-12-09-many-lora-adapters-train-up-to-5-6x-faster-when-gpus-stop",
+    "youtube:BsfkD3cw1fU": "2026-12-10-tiny-ai-speeds-up-cloth-physics-by-replacing-one-slow-step"
+  },
+  "skipped": {}
+}

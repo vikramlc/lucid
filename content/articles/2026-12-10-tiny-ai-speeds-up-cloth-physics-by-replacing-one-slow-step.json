@@ -1,0 +1,315 @@
+{
+  "is_relevant": true,
+  "relevance_note": "Written from the video transcript only. The paper's title and authors are not given (the team is described as NVIDIA with Dalian University of Technology), and the method's name is transcribed as *needle*, expanded by the narrator as neural deformable optimizer, so the exact spelling is uncertain. Key technical details are missing: the network's design, how it is trained, which safety checks run, and the hardware and mesh sizes behind the speed numbers.",
+  "headline": "Tiny AI speeds up cloth physics by replacing one slow step, not the whole simulator",
+  "one_liner": "Instead of letting an AI guess each next frame of a cloth animation, NVIDIA researchers slipped a tiny network into the one slow step of a classic simulator, and, having learned only from garments, it also handled tearing cloth, crumpled paper and a squashed teapot.",
+  "tldr": "This Two Minute Papers video covers a cloth and soft-body simulator from NVIDIA and Dalian University of Technology that keeps a traditional physics loop and swaps only its slow update step (deciding how far each point moves) for a small, fast neural network, with hand-written safety checks after every move. Trained on just 15 garments and 56 human movements in 98 minutes on one previous-generation consumer GPU, it promises over 20 frames per second, matches a slow high-accuracy reference in a stretching test while running 15 times faster, and copes with multi-layer clothes, tearing and fractures it never saw in training. Weights and code are free.",
+  "eli12": "Imagine you are blindfolded in a bumpy valley and need to reach the lowest spot. You can feel which way the ground slopes under your feet. A computer animating cloth has this problem every frame, for every point of the fabric: the lowest spot is where the cloth should really be. The careful old way is to stop before each step and do a long calculation. That gets the right answer, but slowly. Many AI methods skip the walking and simply guess where the bottom is. That is fast, but sometimes the guess lands the cloth inside the person wearing it, and the animation is ruined.\n\nThe new method keeps the walking but adds a quick-thinking coach. At every step the coach feels the slope and remembers your last few steps, then says: step about this far, this way. After each step a referee checks that you have not walked through a wall. Because the coach only cares about slopes and recent steps, not what the ground is made of, it also helps on ground it has never seen: paper that crumples, cloth that tears, jelly-like blobs.",
+  "the_problem": "Simulating cloth on a computer is a fight between speed and stability. In the video, ContourCraft, described as a top-tier paper from two years ago, starts out looking right but drifts into crazier and crazier motion the longer it runs, at about one frame per second. Cloth Transformer, a paper from this year, reaches 15 frames per second but produces an absurd failure on screen. Real-time uses want at least 20 frames per second, depending on the application.\n\nThe narrator's diagnosis: most AI systems look at one frame and predict the whole next frame. That kind of works, until the cloth starts clipping through the character, and then the simulation is ruined. Classic physics solvers avoid this, but at their core is a slow piece of maths: the step that works out how far to move each point.",
+  "why_it_matters": "If the claims hold up, games and apps could show believable clothing and soft objects in real time, and the video sees it as a step toward physically accurate virtual worlds on the everyday devices we carry. It is also unusually accessible. Training took 98 minutes on a single previous-generation consumer GPU, and the trained weights and source code are free, so hobbyists and small studios can use it or retrain it. Within days, people had built browser demos with WebGPU (slower than the original), a Blender add-on, and ports for Apple Silicon and mobile AR.\n\nThere is a lesson for engineers in general, too: rather than replacing a trusted algorithm with a neural network, use AI only for its slowest step and keep the old guard rails.",
+  "key_ideas": [
+    {
+      "title": "Keep the simulator, replace one step",
+      "explanation": "Instead of training an AI to produce whole frames, the method keeps a traditional simulation loop and swaps out only the optimisation update step, the slow maths that decides how far to move each point. A tiny, fast network makes that decision, and all the other physics steps stay as they were. As the narrator puts it, it does more by doing less.",
+      "analogy": "A restaurant hires a lightning-fast prep cook for the one task that slows the kitchen down. The head chef still runs the kitchen and checks every plate."
+    },
+    {
+      "title": "Hand-written safety checks after every AI move",
+      "explanation": "After the network proposes where the points should go, classic hand-written checks run so the cloth does not end up passing through bodies (crazy intersections, in the video's words). Then the network takes the next step. An imperfect nudge gets caught before it can turn into the clipping failures that ruin frame-predicting approaches.",
+      "analogy": "A learner driver is at the wheel, but the instructor has their own brake pedal."
+    },
+    {
+      "title": "Blind to the material, so it generalises",
+      "explanation": "The network never sees mass or material stiffness. It reads only vertex gradients (little arrows showing which way the forces pull each point) and a short memory of its last few moves. Almost any force can be turned into these arrows, so the video argues that a small network trained on simple garments can handle multi-layer clothing, crumpling, tearing, fractures and squishy 3D objects.",
+      "analogy": "A good dance partner does not need your height or weight. They feel which way you are pulling and how you have been moving, and that works with almost anyone."
+    },
+    {
+      "title": "Small data, cheap training, open release",
+      "explanation": "Training used 15 garments and 56 human movements. There was no teacher solver, according to the narrator, but the video does not explain how the network was scored instead. It took 98 minutes on one previous-generation consumer GPU. The trained weights and the source code are released for free.",
+      "analogy": "You spend one afternoon learning to ride a bike and can then ride most bikes, because what you learned was balance, not that particular bike."
+    }
+  ],
+  "worked_example": {
+    "title": "One frame of a tiny cloth, step by step",
+    "body": "Picture a 1 m x 1 m square of cloth made of 10 x 10 points joined by springs, pinned at two corners and swinging at 30 frames per second. This is our toy from the build section, not the paper's setup, whose mesh sizes the video does not give.\n\n1. **Guess.** At the start of the frame, every point moves as if nothing held it: its speed times 1/30 s, plus a little extra drop for gravity (9.8 x (1/30)^2, about 1.1 cm). A point falling at 1 m/s moves about 3.3 cm + 1.1 cm = 4.4 cm down.\n2. **Arrows.** That guess overstretches some springs. For each point we compute an arrow (the gradient) showing which way the springs, gravity and any collisions pull it back, and how hard.\n3. **Nudge.** The tiny network reads three things for that point: its arrow, its last move and the move before that. It outputs three weights, for example 1.3, 0.6 and 0.0 (illustrative numbers). That means: follow the arrow a bit further than plain gradient descent would, and keep 60% of your last move.\n4. **Safety check.** If the proposed nudges would make the cloth's total energy worse, halve them. If a point would end up inside the sphere it is falling onto, push it back out to the surface.\n5. **Repeat** steps 2 to 4 ten times. The frame is done.\n\nEvery version got the same budget of 10 cheap updates per frame. At the end of a 2-second run, the plain gradient-descent cloth had its springs stretched 6.4% on average (rubbery and saggy), the learned version 1.0%, and the slow, exact reference 0.4%."
+  },
+  "how_it_works": [
+    {
+      "step": "Treat each frame as an optimisation",
+      "detail": "The video describes a classic simulator whose core is an optimisation loop. For each frame it repeatedly updates where every point of the mesh should be until the cloth settles on a physically sensible answer. The update step, which works out how far to move each point, is the slow bottleneck."
+    },
+    {
+      "step": "Measure the pull on every point",
+      "detail": "For each vertex (each point of the mesh), the simulator computes a gradient: an arrow showing which way the forces pull it and how hard. The video says almost any force can be expressed this way."
+    },
+    {
+      "step": "Let a tiny network propose the move",
+      "detail": "A small, very fast neural network reads each point's arrow plus a short memory of its last few moves, and predicts where the point should go, giving the fabric a small nudge. It does not see mass or material stiffness. The video does not describe the network's design or size."
+    },
+    {
+      "step": "Run the hand-written safety checks",
+      "detail": "Classic, hand-written checks then run on the new positions so there are no crazy intersections. The video does not say exactly which checks these are."
+    },
+    {
+      "step": "Repeat, then advance the simulation",
+      "detail": "The next time the points need to move, the network takes over again. The rest of the simulation loop, with all its usual physics steps, is kept."
+    },
+    {
+      "step": "Train cheaply on a small soup of data",
+      "detail": "Training used 15 garments and 56 human movements, no teacher solver according to the narrator, and took 98 minutes on one previous-generation consumer GPU. How the network is scored during training is not explained in the video."
+    }
+  ],
+  "results": [
+    {
+      "finding": "Speed: the new method promises over 20 frames per second. In the video's comparison, ContourCraft runs at one frame per second and Cloth Transformer at 15 frames per second.",
+      "what_it_means": "The narrator says real-time uses want at least 20 frames per second, so this crosses the line the older methods missed. The video does not state the hardware or mesh sizes, or whether all three methods were timed the same way."
+    },
+    {
+      "finding": "Extreme stretching test: against a slow, converged reference simulation, the new method looks like a near-perfect match while running 15 times faster. The narrator saw no perceivable loss of quality.",
+      "what_it_means": "You get roughly the quality of the careful, slow solver in a fraction of the time. The match is judged by eye in the video, and no error numbers are given."
+    },
+    {
+      "finding": "Generalisation beyond training: multi-layer garments, plasticity (crumpled paper keeps its crumpled shape), tearing even though it never saw a topological change in training, fractures, and volumetric elastic bodies.",
+      "what_it_means": "A model trained only on simple garments worked on very different materials and events. That supports the idea that reading force arrows transfers better than memorising materials, but these are hand-picked demos, not a systematic test."
+    },
+    {
+      "finding": "Torture test: an elastic teapot squashed completely flat bounces back into shape instead of the simulation blowing up.",
+      "what_it_means": "Extreme starting conditions, which often make simulators explode, were handled stably in the demo."
+    },
+    {
+      "finding": "Cost and openness: trained in 98 minutes on one previous-generation consumer GPU, with weights and code released for free. Within days the community built WebGPU browser demos (slower than the original), a Blender add-on, and ports to Apple Silicon and mobile AR.",
+      "what_it_means": "You do not need a data centre to use it or even to retrain it, and it is already available in tools artists use."
+    }
+  ],
+  "build": {
+    "kind": "from_scratch",
+    "summary": "The video gives the idea but not the recipe, so this is our own laptop-sized toy of what it describes, not a reproduction of the paper. We build a classic cloth simulator in which each frame is solved by repeated updates that decide how far each point should move. Then we replace only that update with a tiny network that reads each point's force arrow and its last two moves, and keep a hand-written safety check after every move. The network is trained with no teacher answers, only by asking it to lower the simulator's own energy. Every specific detail is our assumption: the mass-spring cloth, the network's inputs and size, the greedy training loss and the safety checks.\n\nIn our run, with the same budget of 10 cheap updates per frame, plain gradient descent drifted 27.8 cm from the exact reference on average, and the learned updater drifted 5.5 cm. On a scene it never saw (wind plus a sphere to land on), the figures were 17.4 cm and 5.5 cm. A hand-tuned momentum method got most of the way too, at 7.6 cm and 6.9 cm, which is a useful reality check.\n\nScaling up would mean real garment meshes with many more points, proper collision detection as the safety check, a sparse solver as the reference, inputs normalised so the network really is blind to mass and stiffness, and the per-point network run in parallel on a GPU.",
+    "time_estimate": "an afternoon",
+    "prerequisites": [
+      "Python 3 with NumPy",
+      "What a gradient is and how gradient descent works",
+      "Basic vector maths (lengths, dot products)",
+      "Optional: how backpropagation works, to follow train.py"
+    ],
+    "compute": "Any laptop CPU. All five scripts together take about 15 seconds (roughly 13 s on our machine). According to the video, the real system trains in 98 minutes on one previous-generation consumer GPU; the exact GPU is not named.",
+    "steps": [
+      {
+        "title": "A tiny cloth whose every frame is an optimisation problem",
+        "explanation": "Save as cloth.py and run it with `python cloth.py`. It builds a 10 x 10 grid of points joined by springs, with two corners pinned. Each frame starts from a guess that everything keeps flying, then looks for the positions with the lowest *energy*, a score that balances two wishes: keep moving as you were, and let every spring return to its rest length. Optional wind and a sphere to collide with add their own terms. `grad` returns the per-point arrows the video talks about. `newton` is our slow, accurate reference: every iteration it builds a big matrix and solves a linear system, the kind of slow maths bottleneck the video says the paper targets. Writing each frame as an energy minimisation is our assumption; the video only says the solver has an optimisation update step. Expected output: 60 frames, about 0.4% stretch.",
+        "language": "python",
+        "code": "# cloth.py - a tiny mass-spring cloth where every frame is solved as an optimisation problem\nimport numpy as np\n\nH, MASS, K, KC = 1 / 30, 0.01, 300.0, 1000.0   # time step (s), kg per point, spring + collision stiffness\nGRAVITY = np.array([0.0, -9.8, 0.0])\n\ndef make_scene(n=10, wind=(0, 0, 0), sphere=None):\n    r, c = np.divmod(np.arange(n * n), n)\n    X = np.stack([c, np.zeros(n * n), r], 1) / (n - 1)          # flat 1 m x 1 m sheet\n    pairs = np.array([(i * n + j, (i + a) * n + j + b) for i in range(n) for j in range(n)\n                      for a, b in [(0, 1), (1, 0), (1, 1), (1, -1)] if 0 <= i + a < n and 0 <= j + b < n])\n    D = np.zeros((len(pairs), n * n))                           # D @ x = vector along every spring\n    D[np.arange(len(pairs)), pairs[:, 0]], D[np.arange(len(pairs)), pairs[:, 1]] = 1, -1\n    pinned = np.zeros(n * n, bool); pinned[[0, n - 1]] = True    # two corners held fixed\n    return dict(X=X, D=D, rest=np.linalg.norm(D @ X, axis=1), pinned=pinned,\n                wind=np.array(wind, float) * MASS, sphere=sphere)\n\ndef energy(x, y, s):\n    \"\"\"The score the solver minimises each frame: inertia + spring stretch - wind + collision.\"\"\"\n    l = np.linalg.norm(s[\"D\"] @ x, axis=-1)\n    e = MASS / (2 * H**2) * ((x - y) ** 2).sum((-1, -2)) + 0.5 * K * ((l - s[\"rest\"]) ** 2).sum(-1)\n    e = e - (x @ s[\"wind\"]).sum(-1)\n    if s[\"sphere\"]:\n        c, R = s[\"sphere\"]; pen = np.maximum(0, R - np.linalg.norm(x - c, axis=-1))\n        e = e + 0.5 * KC * (pen ** 2).sum(-1)\n    return e\n\ndef grad(x, y, s):\n    \"\"\"The 'little arrows': for every point, which way the energy pushes it, and how hard.\"\"\"\n    d = s[\"D\"] @ x; l = np.linalg.norm(d, axis=-1, keepdims=True)\n    g = MASS / H**2 * (x - y) + s[\"D\"].T @ (K * (1 - s[\"rest\"][:, None] / l) * d) - s[\"wind\"]\n    if s[\"sphere\"]:\n        c, R = s[\"sphere\"]; p = x - c; r = np.linalg.norm(p, axis=-1, keepdims=True)\n        g = g - KC * np.maximum(0, R - r) * p / r\n    g[..., s[\"pinned\"], :] = 0\n    return g\n\ndef newton(x, y, s, tol=1e-7, iters=30):\n    \"\"\"The classic slow-but-accurate update: build the Hessian, solve a linear system, repeat.\"\"\"\n    free = np.repeat(~s[\"pinned\"], 3); n = len(x)\n    for _ in range(iters):\n        g = grad(x, y, s)\n        if np.abs(g).max() < tol: break\n        d = s[\"D\"] @ x; l = np.linalg.norm(d, axis=1); u = d / l[:, None]\n        uu = u[:, :, None] * u[:, None, :]\n        B = K * (uu + np.maximum(0, 1 - s[\"rest\"] / l)[:, None, None] * (np.eye(3) - uu))\n        Hm = np.zeros((n, 3, n, 3))\n        for a in range(3):\n            for b in range(3):\n                Hm[:, a, :, b] = s[\"D\"].T @ (B[:, a, b, None] * s[\"D\"])\n        Hm = Hm.reshape(3 * n, 3 * n) + MASS / H**2 * np.eye(3 * n)\n        if s[\"sphere\"]:\n            c, R = s[\"sphere\"]; p = x - c; r = np.linalg.norm(p, axis=1); q = p / r[:, None]\n            for i in np.where(r < R)[0]:\n                Hm[3 * i:3 * i + 3, 3 * i:3 * i + 3] += KC * np.outer(q[i], q[i])\n        dx = np.zeros(3 * n)\n        dx[free] = -np.linalg.solve(Hm[np.ix_(free, free)], g.ravel()[free])\n        dx, t, e0 = dx.reshape(n, 3), 1.0, energy(x, y, s)\n        while energy(x + t * dx, y, s) > e0 and t > 1e-4: t /= 2   # line search\n        x = x + t * dx\n    return x\n\ndef simulate(s, solver, frames=60):\n    x, v = s[\"X\"].copy(), np.zeros_like(s[\"X\"])\n    traj = [x]\n    for _ in range(frames):\n        y = x + H * v + H**2 * GRAVITY; y[s[\"pinned\"]] = x[s[\"pinned\"]]   # \"keep flying\" guess\n        x_new = solver(y.copy(), y, s)\n        v, x = (x_new - x) / H, x_new\n        traj.append(x)\n    return np.array(traj)\n\ndef stretch(s, x):\n    \"\"\"Average spring length versus rest length, in percent (real cloth stays near 0%).\"\"\"\n    return 100 * (np.linalg.norm(s[\"D\"] @ x, axis=-1) / s[\"rest\"] - 1).mean()\n\nif __name__ == \"__main__\":\n    import time\n    s = make_scene()\n    t = time.time(); traj = simulate(s, newton, frames=60)\n    print(f\"reference (Newton): 60 frames in {time.time() - t:.2f}s, \"\n          f\"lowest point y={traj[-1][:, 1].min():.2f} m, stretch {stretch(s, traj[-1]):.1f}%\")\n"
+      },
+      {
+        "title": "Collect a small soup of cloth states",
+        "explanation": "Save as collect.py and run it (a few seconds). It swings the cloth from 6 random starting tilts with random kicks for 40 frames each, giving 240 frame problems. We store only the question for each frame (the keep-flying guess `y`), not the reference solver's answer. In the spirit of the video's no-teacher-solver setup, the network will be graded by the energy itself, not by copying a solver. We do use Newton to step from frame to frame so the states look realistic. The video says only that the paper used 15 garments and 56 human movements.",
+        "language": "python",
+        "code": "# collect.py - a small \"soup\" of cloth states from random swings (we keep questions, not answers)\nimport numpy as np\nfrom cloth import make_scene, newton, H, GRAVITY\n\nrng, s, Ys = np.random.default_rng(0), make_scene(), []\nfor episode in range(6):\n    th = rng.uniform(-1.2, 1.2)                            # random start tilt about the pinned edge\n    rot = np.array([[1, 0, 0], [0, np.cos(th), -np.sin(th)], [0, np.sin(th), np.cos(th)]])\n    x = s[\"X\"] @ rot.T\n    v = rng.normal(0, 0.5, x.shape); v[s[\"pinned\"]] = 0    # random initial kick\n    for frame in range(40):\n        y = x + H * v + H**2 * GRAVITY; y[s[\"pinned\"]] = x[s[\"pinned\"]]\n        Ys.append(y)                                       # the question: where should it go next?\n        x_new = newton(y.copy(), y, s)                     # used only to reach a realistic next state\n        v, x = (x_new - x) / H, x_new\nnp.savez(\"data.npz\", Y=np.array(Ys))\nprint(\"saved\", len(Ys), \"frame problems to data.npz\")\n"
+      },
+      {
+        "title": "The tiny network that replaces the update step, plus safety checks",
+        "explanation": "Save as learned_opt.py and run it to check that it prints True. For each point the network sees three arrows: the force arrow (scaled by a base step `A0`) and the last two moves. It turns their sizes and the angles between them into 6 numbers, passes them through a 6-16-3 network, and outputs three weights (a, b, c): `move = a * arrow + b * last_move + c * move_before`. It never sees mass or stiffness, as in the video, although our fixed `A0` quietly encodes this one material's scale, which is a simplification. After every proposed move, `safety_check` runs hand-written guards: halve the move if it raises the energy, and push any point inside the sphere back to its surface. Two baselines get the same budget of 10 updates: plain gradient descent and hand-tuned momentum. The network starts as exactly gradient descent, and the self-test confirms that.",
+        "language": "python",
+        "code": "# learned_opt.py - a tiny per-point network that replaces only the solver's update step\nimport numpy as np\nfrom cloth import energy, grad\n\nA0, ITERS = 1e-3, 10          # base step size and cheap updates per frame (toy choices)\n\ndef nrm(v): return np.linalg.norm(v, axis=-1, keepdims=True)\n\ndef features(u, m1, m2):\n    \"\"\"6 numbers per point: sizes of the 3 arrows (log scale) and the angles between them.\"\"\"\n    cos = lambda p, q: (p * q).sum(-1, keepdims=True) / (nrm(p) * nrm(q) + 1e-12)\n    size = lambda v: (np.log10(nrm(v) + 1e-8) + 4) / 2\n    return np.concatenate([size(u), size(m1), size(m2), cos(u, m1), cos(u, m2), cos(m1, m2)], -1)\n\ndef init_net(seed=0):\n    \"\"\"6 -> 16 -> 3 network. It starts out as plain gradient descent: (a, b, c) = (1, 0, 0).\"\"\"\n    rng = np.random.default_rng(seed)\n    return dict(W1=rng.normal(0, 0.5, (6, 16)), b1=np.zeros(16), W2=np.zeros((16, 3)),\n                b2=np.array([1.0, 0.0, 0.0]))\n\ndef propose(P, g, m1, m2):\n    \"\"\"Read the force arrow g and the last two moves; return a nudge for every point.\"\"\"\n    u = -A0 * g\n    f = features(u, m1, m2)\n    h = np.tanh(f @ P[\"W1\"] + P[\"b1\"])\n    a, b, c = np.split(h @ P[\"W2\"] + P[\"b2\"], 3, axis=-1)\n    return a * u + b * m1 + c * m2, (u, f, h)\n\ndef safety_check(x, dx, y, s):\n    \"\"\"Hand-written guards: never accept a move that raises the energy; never sit inside the sphere.\"\"\"\n    e0 = energy(x, y, s)\n    for _ in range(5):\n        if energy(x + dx, y, s) <= e0: break\n        dx = dx / 2\n    else:\n        dx = np.zeros_like(dx)\n    xn = x + dx\n    if s[\"sphere\"]:\n        c, R = s[\"sphere\"]; p = xn - c; r = nrm(p) + 1e-12\n        xn = np.where(r < R, c + p / r * R, xn)\n    return xn, xn - x\n\ndef make_learned_solver(P):\n    def solve(x, y, s):\n        m1 = m2 = np.zeros_like(x)\n        for _ in range(ITERS):\n            dx, _ = propose(P, grad(x, y, s), m1, m2)\n            x, dx = safety_check(x, dx, y, s)\n            m1, m2 = dx, m1\n        return x\n    return solve\n\ndef gd_solver(x, y, s):           # baseline 1: plain gradient descent, same budget\n    for _ in range(ITERS):\n        x, _ = safety_check(x, -A0 * grad(x, y, s), y, s)\n    return x\n\ndef momentum_solver(x, y, s):     # baseline 2: hand-tuned momentum (\"heavy ball\"), same budget\n    m = np.zeros_like(x)\n    for _ in range(ITERS):\n        x, m = safety_check(x, -A0 * grad(x, y, s) + 0.8 * m, y, s)\n    return x\n\nif __name__ == \"__main__\":\n    from cloth import make_scene, simulate\n    s = make_scene()\n    a = simulate(s, make_learned_solver(init_net()), frames=30)\n    b = simulate(s, gd_solver, frames=30)\n    print(\"untrained network behaves exactly like gradient descent:\", np.allclose(a, b))\n"
+      },
+      {
+        "title": "Train it with no teacher: just lower the energy",
+        "explanation": "Save as train.py and run it (about 6 seconds). Training is greedy. After each of the 10 updates, we ask how the energy just after the move would change if the network's outputs changed. That is simply `grad(x + dx)`, so we backpropagate through the tiny network by hand and update it with Adam. There are no target positions anywhere. Newton is used only to print a yardstick, the energy left above the true minimum. In our run that fell from 0.1488 (plain gradient descent) to 0.0576. The one-step greedy loss is our choice; the video does not describe the paper's training loss.",
+        "language": "python",
+        "code": "# train.py - teach the network to lower the energy fast. No teacher solver, no \"right answers\".\nimport numpy as np, time\nfrom cloth import grad, energy, make_scene, newton\nfrom learned_opt import init_net, propose, make_learned_solver, ITERS\n\ns, Ys = make_scene(), np.load(\"data.npz\")[\"Y\"]\nP, rng = init_net(), np.random.default_rng(1)\nadam = {k: [np.zeros_like(v), np.zeros_like(v)] for k, v in P.items()}\n\ny_test = Ys[::8]                                   # 30 frames for a progress report\nbest = np.mean([energy(newton(y.copy(), y, s), y, s) for y in y_test])   # yardstick only, never trained on\ndef score(P):                                      # energy left above the true minimum after ITERS updates\n    solve = make_learned_solver(P)\n    return np.mean([energy(solve(y.copy(), y, s), y, s) for y in y_test]) - best\n\nprint(f\"before training (= gradient descent): energy above minimum {score(P):.4f}\")\nt0 = time.time()\nfor step in range(1, 801):\n    y = Ys[rng.choice(len(Ys), 16)]                # 16 random frames from the data soup\n    x, m1, m2 = y.copy(), np.zeros_like(y), np.zeros_like(y)\n    total = {k: np.zeros_like(v) for k, v in P.items()}\n    for _ in range(ITERS):\n        dx, (u, f, h) = propose(P, grad(x, y, s), m1, m2)\n        G = grad(x + dx, y, s)                     # how the energy AFTER the move reacts to the move\n        dout = np.stack([(G * u).sum(-1), (G * m1).sum(-1), (G * m2).sum(-1)], -1).reshape(-1, 3)\n        F, Hh = f.reshape(-1, 6), h.reshape(-1, 16)\n        dz = dout @ P[\"W2\"].T * (1 - Hh ** 2)      # backprop through the tiny network by hand\n        for k, gk in dict(W2=Hh.T @ dout, b2=dout.sum(0), W1=F.T @ dz, b1=dz.sum(0)).items():\n            total[k] += gk\n        x, m1, m2 = x + dx, dx, m1\n    for k in P:                                    # Adam update\n        m, v = adam[k]; m[:] = 0.9 * m + 0.1 * total[k]; v[:] = 0.999 * v + 0.001 * total[k] ** 2\n        P[k] -= 5e-3 * (m / (1 - 0.9 ** step)) / (np.sqrt(v / (1 - 0.999 ** step)) + 1e-12)\n    if step % 200 == 0:\n        print(f\"step {step}: energy above minimum {score(P):.4f}\")\nnp.savez(\"weights.npz\", **P)\nprint(f\"trained in {time.time() - t0:.1f}s, saved weights.npz\")\n"
+      },
+      {
+        "title": "Compare on a familiar scene and an unseen one",
+        "explanation": "Save as compare.py and run it. Every solver gets 10 cheap updates per frame for 60 frames, and we measure how far it drifts from the exact Newton trajectory and how stretched the cloth ends up. Our results:\n\n- Like training: gradient descent 27.8 cm off and 6.4% stretch; momentum 7.6 cm and 1.6%; learned 5.5 cm and 1.0%; reference 0.4%.\n- Unseen wind and sphere: 17.4 cm and 6.8%; 6.9 cm and 1.8%; 5.5 cm and 1.0%; reference 0.5%.\n\nThe network never saw wind or a collision, but both just show up as different arrows, which is the video's explanation for the paper's generalisation, in miniature. Two honest notes. Hand-tuned momentum gets most of the gain, so our network mostly learned a smarter, adaptive kind of momentum. And the roughly 10-25x faster-than-Newton figures mean little at this tiny size: Newton's linear solves get far more expensive on real meshes, which is where replacing them pays off.",
+        "language": "python",
+        "code": "# compare.py - same budget of 10 cheap updates per frame: gradient descent vs momentum vs learned\nimport numpy as np, time\nfrom cloth import make_scene, simulate, newton, stretch\nfrom learned_opt import gd_solver, momentum_solver, make_learned_solver\n\nP = dict(np.load(\"weights.npz\"))\nscenes = {\"like training\": make_scene(),\n          \"unseen: wind + sphere\": make_scene(wind=(3, 0, 2), sphere=(np.array([0.5, -0.6, 0.4]), 0.25))}\nfor name, s in scenes.items():\n    t = time.time(); ref = simulate(s, newton, frames=60); t_ref = time.time() - t\n    print(f\"\\n{name}: reference (Newton) stretch {stretch(s, ref[-1]):.1f}%\")\n    for label, solver in [(\"gradient descent\", gd_solver), (\"momentum (hand-tuned)\", momentum_solver),\n                          (\"learned optimizer\", make_learned_solver(P))]:\n        t = time.time(); traj = simulate(s, solver, frames=60); dt = time.time() - t\n        err = np.linalg.norm(traj - ref, axis=-1).mean()\n        print(f\"  {label:22s} off by {100 * err:4.1f} cm on average | stretch {stretch(s, traj[-1]):4.1f}% \"\n              f\"| {t_ref / dt:4.1f}x faster than Newton\")\n"
+      }
+    ],
+    "pitfalls": [
+      "Scale matters. The network's inputs and outputs need a sensible scale. Our fixed `A0` bakes in this one material, so a much stiffer or heavier cloth would need retraining or input normalisation. The paper claims its network is blind to mass and stiffness, but the video does not say how.",
+      "Do not skip the safety check. Without it, the same gradient-descent step size made the energy go up on some frames in our tests, and an aggressive learned step can blow up a simulation.",
+      "Always compare against a strong hand-made baseline, such as momentum, not just plain gradient descent. Otherwise you will overstate what the network learned.",
+      "Our greedy, one-step training is a simplification. Training over several updates at once may do better, but it requires backpropagating through the solver itself.",
+      "Timing toy NumPy code is misleading, because Python overhead dominates at 100 points. Judge accuracy at a fixed update budget instead.",
+      "Pushing points out of a sphere is a crude collision guard. Real cloth needs proper collision detection, including cloth against itself."
+    ],
+    "how_to_check": "Run the five files in order in one folder. learned_opt.py must print True, meaning the untrained network is exactly gradient descent. In train.py the energy above the minimum should fall steadily (ours went from 0.1488 to 0.0576). In compare.py the learned optimizer should beat plain gradient descent on both scenes, including the unseen wind-plus-sphere one, with stretch close to the reference (ours: 1.0% against 0.4-0.5%, versus 6.4-6.8% for gradient descent). If the cloth flies apart or stretches hugely, check that `safety_check` is being called and that `A0` has not been changed."
+  },
+  "limitations": [
+    "This article is based only on the video's transcript. The paper's title, the network's architecture, the training loss, the exact safety checks, and the hardware and mesh sizes behind the frame rates are not given.",
+    "The evidence shown is mostly visual. Apart from frame rates and the 15 times speed-up, no accuracy numbers are reported, and the lack of visible quality loss is the narrator's own judgement by eye.",
+    "The comparisons with ContourCraft and Cloth Transformer use selected clips. The video does not say whether hardware, mesh resolution or scenes were matched.",
+    "Over 20 frames per second is described as what the method promises, without saying on which GPU. The community WebGPU ports are noted to be slower.",
+    "The classic safety checks still run at every step, so the method's speed is partly bounded by them, and its protection against intersections is only as good as those checks.",
+    "No failure cases of the new method are shown, so we do not know where it breaks, for example with very stiff materials, very fast motion or much larger meshes.",
+    "The training set is small (15 garments, 56 movements). That is impressive, but it also means the broad generalisation claims rest on demos rather than a large benchmark."
+  ],
+  "glossary": [
+    {
+      "term": "Physics solver",
+      "definition": "The part of a simulator that works out where everything should be in the next frame."
+    },
+    {
+      "term": "Optimisation update step",
+      "definition": "One round of moving each point a bit closer to the best answer; the solver repeats it until the frame is settled."
+    },
+    {
+      "term": "Vertex",
+      "definition": "One of the points that make up a 3D mesh, such as a garment."
+    },
+    {
+      "term": "Vertex gradient",
+      "definition": "A little arrow for each point showing which way the forces are pulling it and how hard."
+    },
+    {
+      "term": "Plasticity",
+      "definition": "When a material stays deformed after you bend it, like crumpled paper."
+    },
+    {
+      "term": "Topological change",
+      "definition": "A change in how a mesh's points are connected, for example when cloth tears into pieces."
+    },
+    {
+      "term": "Converged reference simulation",
+      "definition": "A slow, very accurate simulation run used as the right answer to compare faster methods against."
+    },
+    {
+      "term": "Clipping",
+      "definition": "When cloth passes through a body or through itself, an obvious visual glitch."
+    },
+    {
+      "term": "Model weights",
+      "definition": "The learned numbers inside a trained neural network; releasing them lets others use it without retraining."
+    },
+    {
+      "term": "Frames per second",
+      "definition": "How many images a simulation produces each second; the video wants 20 or more for real-time use."
+    }
+  ],
+  "quiz": [
+    {
+      "question": "Which part of the cloth simulator does the neural network replace?",
+      "options": [
+        "The whole simulator: it predicts each next frame directly",
+        "Only the optimisation update step that decides how far each point moves",
+        "The hand-written collision and safety checks",
+        "The rendering that turns the mesh into an image"
+      ],
+      "answer_index": 1,
+      "explanation": "The method keeps the classic simulation loop and swaps out only the slow update step. Predicting whole frames is exactly the approach the video says breaks down once cloth clips through a body."
+    },
+    {
+      "question": "Why could a network trained only on simple garments still simulate tearing and crumpled paper?",
+      "options": [
+        "Its training data secretly included tearing and paper",
+        "It is given each material's mass and stiffness as inputs",
+        "It only reads per-point force arrows and its recent moves, and almost any force can be expressed as such arrows",
+        "It copies the answers of a teacher solver at run time"
+      ],
+      "answer_index": 2,
+      "explanation": "The network is blind to what it is simulating. Tearing, plasticity or fractures just change the arrows it reads, so what it learned (how to turn arrows and recent moves into a good step) still applies."
+    },
+    {
+      "question": "What happens right after the network proposes where the points should move?",
+      "options": [
+        "The frame is shown immediately, with no checks",
+        "A slow reference simulator recomputes the frame from scratch",
+        "Classic hand-written safety checks run so the cloth does not intersect anything",
+        "The network retrains itself on that frame"
+      ],
+      "answer_index": 2,
+      "explanation": "The AI gives a quick nudge, and then the old, trusted checks prevent crazy intersections. This guard rail is why the method avoids the clipping failures of frame-predicting AI."
+    }
+  ],
+  "verdict": {
+    "level": "notable",
+    "take": "It is a smart, practical design: speed up only the slow step of a trusted solver with a tiny network and keep the guard rails, with cheap training and open weights. The demos look strong, but the video offers mostly visual evidence and few numbers, so calling it major would need the paper's own measurements."
+  },
+  "tags": [
+    "Efficiency",
+    "Science"
+  ],
+  "difficulty": "intermediate",
+  "who_should_read": [
+    "Game developers and technical artists who need real-time cloth",
+    "Graphics and physics-simulation programmers",
+    "ML engineers interested in mixing neural networks with classic algorithms",
+    "Students curious about AI beyond chatbots"
+  ],
+  "learn_first": [
+    {
+      "concept": "Gradient descent",
+      "why": "The network replaces the step that decides how far to move each point, and gradient descent is the simplest version of that step."
+    },
+    {
+      "concept": "Mass-spring cloth and implicit time integration",
+      "why": "Shows how cloth becomes points joined by springs, and how each frame can be solved by finding the lowest-energy positions."
+    },
+    {
+      "concept": "Newton's method",
+      "why": "The classic accurate update. Seeing why it is slow (it solves a big system of equations every iteration) explains why replacing that step pays off."
+    },
+    {
+      "concept": "Learning to learn by gradient descent by gradient descent",
+      "why": "A classic paper on training neural networks to act as the update rule of an optimiser, the general family this method appears to belong to."
+    }
+  ],
+  "key_moments": [
+    {
+      "time": "0:00",
+      "label": "The setup: learn how cloth moves from just 15 garments and 56 human movements, with no teacher solver"
+    },
+    {
+      "time": "0:31",
+      "label": "Older methods struggle: ContourCraft at one frame per second drifts into chaos; Cloth Transformer reaches 15 frames per second but breaks"
+    },
+    {
+      "time": "1:03",
+      "label": "The new technique promises over 20 frames per second, then handles multi-layer garments it never saw"
+    },
+    {
+      "time": "1:34",
+      "label": "Plasticity: a crumpled sheet of paper keeps its shape"
+    },
+    {
+      "time": "2:06",
+      "label": "Tearing and fractures, despite never seeing a topological change in training"
+    },
+    {
+      "time": "3:11",
+      "label": "A squashed teapot bounces back, and the extreme-stretch test matches the reference while running 15 times faster"
+    },
+    {
+      "time": "4:15",
+      "label": "How it works: keep the simulator and replace only the slow optimisation update step, followed by safety checks"
+    },
+    {
+      "time": "5:49",
+      "label": "Trained in 98 minutes on one consumer GPU; weights and code are free, and the community ports it within days"
+    }
+  ],
+  "slug": "2026-12-10-tiny-ai-speeds-up-cloth-physics-by-replacing-one-slow-step",
+  "kind": "video",
+  "date": "2026-12-10",
+  "distilled_at": "2026-12-11T15:56+00:00",
+  "model": "claude-opus-5-5",
+  "basis": "transcript",
+  "source": {
+    "key": "youtube:BsfkD3cw1fU",
+    "title": "NVIDIA's AI Just Made Game Physics Insanely Fast",
+    "authors": [
+      "Two Minute Papers"
+    ],
+    "url": "https://www.youtube.com/watch?v=BsfkD3cw1fU",
+    "published": "2026-12-10",
+    "code_url": "",
+    "categories": [],
+    "channel": "Two Minute Papers",
+    "pdf_url": "",
+    "video_id": "BsfkD3cw1fU"
+  },
+  "signals": {
+    "yt_views": 220953
+  },
+  "mentions": [],
+  "score": 3.548
+}
