@@ -1,5 +1,5 @@
 {
-  "crawled_at": "2026-12-11T18:18+00:00",
+  "crawled_at": "2026-12-11T18:22+00:00",
   "items": [
     {
       "key": "arxiv:2612.17246",
@@ -424,6 +424,47 @@
       "score": 8.196
     },
     {
+      "key": "arxiv:2612.17346",
+      "kind": "paper",
+      "title": "Code as Pixels: Language Model Programs for Better Image Diffusion",
+      "url": "https://arxiv.org/abs/2612.17346",
+      "summary": "Traditional computer graphics separates building a scene's layout and geometry from rendering it into pixels. By contrast, diffusion and flow-matching models dominate image generation and editing, yet struggle with text, layout, and structure. Natural language prompts cannot specify exact glyphs, counts, or spatial coordinates. Prior work steers generation in latent space via inversion, velocity editing, or attention manipulation, yet entangled latent representations remain hard to control. We argue that precise control belongs instead in explicit pixel space, and introduce Code as Pixels, a training-free framework that guides image diffusion with language model programs. At an intermediate step, we decode the one-step clean latent estimate for a coding agent to inspect and edit pixels, then re-encode and denoise only the modified region. In single-round text-to-image generation, Code as Pixels sets open-source state of the art on six of seven benchmarks, surpassing Qwen-Image and Nano-Banana-Pro overall. Within three refinement rounds, it enables frozen text-to-image models to perform single-turn and drift-free multi-turn editing without fine-tuning, surpassing Nano-Banana-2 and GPT-Image-2. Scaling test-time compute further lifts frozen MiniMax-H3-Image past proprietary Nano-Banana-3. Code as Pixels thus pairs deterministic code for precise control with diffusion for realistic generation and editing.",
+      "authors": [
+        "Hongyang Du",
+        "Yunfei Xie",
+        "Cheng Wan",
+        "Xiaoyan Cong",
+        "Shihang Gui",
+        "Shitian Zhao",
+        "Vitor Guizilini",
+        "Chen Wei",
+        "Junjie Ye",
+        "Yue Wang"
+      ],
+      "published": "2026-12-10",
+      "first_seen": "2026-12-10",
+      "categories": [
+        "cs.CV"
+      ],
+      "code_url": "https://github.com/Hongyang-Du/code_as_pixels",
+      "channel": "",
+      "signals": {
+        "hf_upvotes": 29,
+        "hf_comments": 1
+      },
+      "mentions": [
+        {
+          "source": "huggingface",
+          "who": "Hugging Face Daily Papers",
+          "url": "https://huggingface.co/papers/2612.17346",
+          "text": "29 upvotes",
+          "date": "2026-12-11",
+          "weight": 29
+        }
+      ],
+      "score": 8.196
+    },
+    {
       "key": "arxiv:2612.14777",
       "kind": "paper",
       "title": "Object Anchor:Scaling Instance-Centric Generative Video Rendering",
@@ -459,47 +500,6 @@
         }
       ],
       "score": 8.156
-    },
-    {
-      "key": "arxiv:2612.17346",
-      "kind": "paper",
-      "title": "Code as Pixels: Language Model Programs for Better Image Diffusion",
-      "url": "https://arxiv.org/abs/2612.17346",
-      "summary": "Traditional computer graphics separates building a scene's layout and geometry from rendering it into pixels. By contrast, diffusion and flow-matching models dominate image generation and editing, yet struggle with text, layout, and structure. Natural language prompts cannot specify exact glyphs, counts, or spatial coordinates. Prior work steers generation in latent space via inversion, velocity editing, or attention manipulation, yet entangled latent representations remain hard to control. We argue that precise control belongs instead in explicit pixel space, and introduce Code as Pixels, a training-free framework that guides image diffusion with language model programs. At an intermediate step, we decode the one-step clean latent estimate for a coding agent to inspect and edit pixels, then re-encode and denoise only the modified region. In single-round text-to-image generation, Code as Pixels sets open-source state of the art on six of seven benchmarks, surpassing Qwen-Image and Nano-Banana-Pro overall. Within three refinement rounds, it enables frozen text-to-image models to perform single-turn and drift-free multi-turn editing without fine-tuning, surpassing Nano-Banana-2 and GPT-Image-2. Scaling test-time compute further lifts frozen MiniMax-H3-Image past proprietary Nano-Banana-3. Code as Pixels thus pairs deterministic code for precise control with diffusion for realistic generation and editing.",
-      "authors": [
-        "Hongyang Du",
-        "Yunfei Xie",
-        "Cheng Wan",
-        "Xiaoyan Cong",
-        "Shihang Gui",
-        "Shitian Zhao",
-        "Vitor Guizilini",
-        "Chen Wei",
-        "Junjie Ye",
-        "Yue Wang"
-      ],
-      "published": "2026-12-10",
-      "first_seen": "2026-12-10",
-      "categories": [
-        "cs.CV"
-      ],
-      "code_url": "https://github.com/Hongyang-Du/code_as_pixels",
-      "channel": "",
-      "signals": {
-        "hf_upvotes": 28,
-        "hf_comments": 1
-      },
-      "mentions": [
-        {
-          "source": "huggingface",
-          "who": "Hugging Face Daily Papers",
-          "url": "https://huggingface.co/papers/2612.17346",
-          "text": "28 upvotes",
-          "date": "2026-12-11",
-          "weight": 28
-        }
-      ],
-      "score": 8.132
     },
     {
       "key": "arxiv:2612.17335",
@@ -3921,6 +3921,26 @@
       "score": 3.611
     },
     {
+      "key": "youtube:BsfkD3cw1fU",
+      "kind": "video",
+      "title": "NVIDIA's AI Just Made Game Physics Insanely Fast",
+      "url": "https://www.youtube.com/watch?v=BsfkD3cw1fU",
+      "summary": "❤️ Check out Lambda here and sign up for their GPU Cloud: https://lambda.com/papers\n\n📝 The paper is available here:\nhttps://zhoujingyu.com/nedo/\nTry it out: https://zhoujingyu.com/nedo/?fullscreen\n\nWebGPU: https://x.com/scottstts/status/2130085353239261390\nhttps://github.com/scottstts/NeDO-Web-Sim\nhttps://x.com/serozdarturk/status/2129972630707225015\nhttps://three-drape.pages.dev/\n\nBlender Addon: \nhttps://github.com/Ni-zav/nedo-blender\nhttps://x.com/hyungjin_luke/status/2129949712304468219\n\nSources:\nhttps://x.com/serozdarturk/status/2129972630707225015\nhttps://x.com/hyungjin_luke/status/2129949712304468219\nhttps://x.com/mhamilton3141/status/2130087407538098490\nhttps://x.com/boona11/status/2130010432286912970\nhttps://x.com/scottstts/status/2130085353239261390\nhttps://x.com/0xnglif/status/2129962111535313288\nhttps://x.com/0fir0z/status/2129662764889276529\nhttps://x.com/boona11/status/2130108262414524654\n\n🙏 We would like to thank our generous Patreon supporters who make Two Minute Papers possible:\nAdam Bridges, B Shang, Carlos Galarza, Christian Ahlin, Eric Tyson, Juan Benet, Lukas Biewald, Michael Tedder, Owen Skarpness, Ryan Stankye, Shawn Becker, Steef, Taras Bobrovytsky, Tazaur Sagenclaw, Tybie Fitzhugh, Ueli Gallizzi",
+      "authors": [
+        "Two Minute Papers"
+      ],
+      "published": "2026-12-10",
+      "first_seen": "2026-12-10",
+      "categories": [],
+      "code_url": "",
+      "channel": "Two Minute Papers",
+      "signals": {
+        "yt_views": 232289
+      },
+      "mentions": [],
+      "score": 3.594
+    },
+    {
       "key": "arxiv:2612.07734",
       "kind": "paper",
       "title": "LiteVA: A Compact Task-Conditioned Vision-Action Policy for Real-Time Industrial Manipulation",
@@ -3960,26 +3980,6 @@
           "weight": 14
         }
       ],
-      "score": 3.588
-    },
-    {
-      "key": "youtube:BsfkD3cw1fU",
-      "kind": "video",
-      "title": "NVIDIA's AI Just Made Game Physics Insanely Fast",
-      "url": "https://www.youtube.com/watch?v=BsfkD3cw1fU",
-      "summary": "❤️ Check out Lambda here and sign up for their GPU Cloud: https://lambda.com/papers\n\n📝 The paper is available here:\nhttps://zhoujingyu.com/nedo/\nTry it out: https://zhoujingyu.com/nedo/?fullscreen\n\nWebGPU: https://x.com/scottstts/status/2130085353239261390\nhttps://github.com/scottstts/NeDO-Web-Sim\nhttps://x.com/serozdarturk/status/2129972630707225015\nhttps://three-drape.pages.dev/\n\nBlender Addon: \nhttps://github.com/Ni-zav/nedo-blender\nhttps://x.com/hyungjin_luke/status/2129949712304468219\n\nSources:\nhttps://x.com/serozdarturk/status/2129972630707225015\nhttps://x.com/hyungjin_luke/status/2129949712304468219\nhttps://x.com/mhamilton3141/status/2130087407538098490\nhttps://x.com/boona11/status/2130010432286912970\nhttps://x.com/scottstts/status/2130085353239261390\nhttps://x.com/0xnglif/status/2129962111535313288\nhttps://x.com/0fir0z/status/2129662764889276529\nhttps://x.com/boona11/status/2130108262414524654\n\n🙏 We would like to thank our generous Patreon supporters who make Two Minute Papers possible:\nAdam Bridges, B Shang, Carlos Galarza, Christian Ahlin, Eric Tyson, Juan Benet, Lukas Biewald, Michael Tedder, Owen Skarpness, Ryan Stankye, Shawn Becker, Steef, Taras Bobrovytsky, Tazaur Sagenclaw, Tybie Fitzhugh, Ueli Gallizzi",
-      "authors": [
-        "Two Minute Papers"
-      ],
-      "published": "2026-12-10",
-      "first_seen": "2026-12-10",
-      "categories": [],
-      "code_url": "",
-      "channel": "Two Minute Papers",
-      "signals": {
-        "yt_views": 230836
-      },
-      "mentions": [],
       "score": 3.588
     },
     {
@@ -4160,10 +4160,10 @@
       "code_url": "",
       "channel": "Two Minute Papers",
       "signals": {
-        "yt_views": 378746
+        "yt_views": 378878
       },
       "mentions": [],
-      "score": 3.503
+      "score": 3.504
     },
     {
       "key": "arxiv:2612.13385",
@@ -5210,7 +5210,7 @@
       "code_url": "",
       "channel": "AI Explained",
       "signals": {
-        "yt_views": 130891
+        "yt_views": 130919
       },
       "mentions": [],
       "score": 2.482
