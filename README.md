@@ -22,21 +22,63 @@ is a fast static website, sorted by date, that you can read daily and share with
 
 ## What's on the site
 
-- **Latest**: a front page with the top story, a date-grouped feed ("Today", "Yesterday"…),
-  topic chips, level and type filters, "has a build guide", "unread only", search (press `/`)
-  and sorting by newest, most buzz, paper date, quickest read or **For you** (learns from
-  what you read and save, stored only in your browser).
-- **Articles** with: TL;DR · Simply put (explain-like-I'm-12) · the problem and why it matters ·
-  key ideas with everyday analogies · a worked example · how it works, step by step · results
-  in normal words · **Build it from scratch** (runnable code steps, time and hardware
-  estimates, pitfalls, how to check it works) or **Use it in your work** · limits ·
-  glossary (terms get hover definitions in the text) · a 3-question quiz · "Our take"
-  verdict · who's talking about it on X, Bluesky, Reddit, Hacker News, GitHub and Hugging Face. Video
-  articles also get clickable key moments.
-- **Weekly**: each week's articles, most-discussed first.
-- **Radar**: everything the crawler found, ranked, with status (written / queued / request).
-- **Saved**: your reading list (localStorage), plus read-tracking that dims what you've seen.
-- **RSS feed** and sitemap.
+- **Discover**: the Lucid Studio home page, with topic filters, search (`/`), reading-level
+  filters and sorting by newest, buzz, publication date, reading time or local interests.
+- **Evidence lens**: claim, source support and limitation together. Four initial mappings
+  cover two articles. Each links a versioned arXiv passage; coverage is explicit and a link
+  does not imply human review or independently reproduced results.
+- **Mini labs**: browser-only experiments for search ranking and decision thresholds,
+  using synthetic examples. No model calls, setup or account. Completion is self-reported.
+- **Reading room**: Brief / Understand / Try it modes, original section links, build guides,
+  glossary definitions, quizzes, source context and an explicit **Mark as read** action.
+- **Saved**, **Weekly digest**, **Radar**, RSS and sitemap retain their existing URLs.
+- Light, dark and system appearance; restrained hover, reading-mode and ranking animations.
+  Reduced motion follows the device setting and can also be enabled manually.
+
+Articles, evidence entries and baseline lab results are readable without JavaScript.
+Interactive controls progressively appear when JavaScript is available. Preferences and
+progress stay in the current browser; existing `lucid:saved`, `lucid:read`, `lucid:affinity`
+and `lucid:sort` values remain compatible. Previously auto-marked read items stay marked;
+new visits only become read when the reader explicitly marks them.
+
+## Work on Studio without an API key
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-site.txt
+python -m site_builder.build
+python -m http.server 8000 --directory dist
+```
+
+Open `http://localhost:8000`. The build only reads checked-in content. To check changes
+with Python 3.12+ and Node 24+:
+
+```bash
+python -m unittest discover -s tests -p 'test_*.py' -v
+python -m site_builder.build
+npm ci
+npm test
+```
+
+These checks cover internal links and section anchors, no-JavaScript content, evidence
+validation, lab calculations, saved-item compatibility, filtering, reading modes, theme
+and reduced-motion settings. Browser layout checks are a separate manual step: inspect
+Discover, an article, Evidence and Mini labs at phone and desktop widths in both themes.
+
+### Add an Evidence lens entry
+
+Edit `content/evidence.json` separately from the generated article JSON. Under the exact
+article slug, add a claim with `id`, `claim`, `support`, `limitation`, `source_url`,
+`source_label` and `checked_at` (ISO date). Source URLs currently must be HTTPS arXiv HTML
+links for that article's paper, with an explicit version and passage fragment. Confirm
+that the linked passage supports the paraphrase and that the limitation is justified.
+Do not imply review or reproduced results from the existence of a source mapping.
+Articles without entries display a coverage notice and still link to their source.
+
+Mini lab formulas live in `site_builder/static/labs.js`; the interface is in `labs.html`
+and `app.js`. Keep the synthetic-data notice and update calculation tests and static
+fallbacks together when changing an exercise. New articles do not automatically get labs.
 
 ## Run it locally
 
@@ -82,8 +124,10 @@ Workflows in `.github/workflows/`:
 | `daily.yml` | every day, or by hand | crawl, write new articles, commit them, deploy |
 | `request.yml` | an issue labelled `distill` | write an article for the link in the issue, reply, deploy. Only the owner/collaborators can trigger it. |
 | `pages.yml` | push to `main` | rebuild and redeploy (after you edit templates or articles) |
+| `checks.yml` | pull request or push | build and interaction regression checks; no model API calls |
 
-The **Request** buttons on the Radar page open such an issue for you once `site.repo` is set.
+The **Suggest on GitHub** buttons on the Radar page open an issue once `site.repo` is set.
+Generation remains restricted to the repository owner and collaborators.
 
 ## Configuration (`config.yaml`)
 

@@ -4,47 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
-<meta name="claude:search" content="Lucid is a reading site that turns new AI research papers and videos into plain-English articles with examples, quizzes and build-it-yourself guides. Readers browse a date-sorted feed, filter by topic and level, save articles and follow a weekly digest. It looks like a crisp newsroom front page in steel grey, black and signal red.">
 <meta name="description" content="{% block desc %}{{ site.tagline }}{% endblock %}">
 <meta property="og:title" content="{{ self.title() }}">
 <meta property="og:description" content="{{ self.desc() }}">
-<meta name="theme-color" content="#d5dbe0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16191c" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="{{ 'article' if page.startswith('a/') else 'website' }}">
+<meta name="theme-color" content="#f5f6fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11131b" media="(prefers-color-scheme: dark)">
+{% if site.base_url %}<link rel="canonical" href="{{ site.base_url.rstrip('/') }}/{{ page }}">{% endif %}
 <link rel="alternate" type="application/rss+xml" title="{{ site.name }}" href="{{ root }}feed.xml">
 <link rel="icon" href="{{ root }}static/icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<script>try{for(const k of ['theme','motion']){const v=JSON.parse(localStorage.getItem('lucid:'+k));if(['light','dark','off'].includes(v))document.documentElement.dataset[k]=v;}}catch{}</script>
 <link rel="stylesheet" href="{{ root }}static/style.css?v={{ build_id }}">
-<link rel="stylesheet" href="{{ root }}static/code.css?v={{ build_id }}">
+{% if page.startswith('a/') %}<link rel="stylesheet" href="{{ root }}static/code.css?v={{ build_id }}">{% endif %}
 </head>
 <body class="{% block bodyclass %}{% endblock %}" {% block bodyattrs %}{% endblock %}>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <div class="top-in">
-    <a class="logo" href="{{ root }}index.html" aria-label="{{ site.name }} home">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="6" height="6" fill="currentColor" opacity=".25"/><rect x="9" y="2" width="6" height="6" fill="currentColor" opacity=".6"/><rect x="16" y="2" width="6" height="6" fill="currentColor" opacity=".2"/><rect x="2" y="9" width="6" height="6" fill="currentColor" opacity=".5"/><rect x="9" y="9" width="6" height="6" fill="#e8251a"/><rect x="16" y="9" width="6" height="6" fill="currentColor" opacity=".35"/><rect x="2" y="16" width="6" height="6" fill="currentColor" opacity=".15"/><rect x="9" y="16" width="6" height="6" fill="currentColor" opacity=".45"/><rect x="16" y="16" width="6" height="6" fill="currentColor" opacity=".9"/></svg>
-      <span>{{ site.name }}</span>
-    </a>
-    <nav class="nav scroll" aria-label="Main">
-      <a href="{{ root }}index.html"{% if page == 'index.html' %} aria-current="page"{% endif %}>Latest</a>
-      <a href="{{ root }}weekly.html"{% if page == 'weekly.html' %} aria-current="page"{% endif %}>Weekly</a>
-      <a href="{{ root }}radar.html"{% if page == 'radar.html' %} aria-current="page"{% endif %}>Radar</a>
-      <a href="{{ root }}index.html#saved" data-saved-link>Saved</a>
-      <a href="{{ root }}about.html"{% if page == 'about.html' %} aria-current="page"{% endif %}>How it works</a>
+<div class="studio-shell">
+  <aside class="studio-sidebar">
+    <a class="logo" href="{{ root }}index.html" aria-label="Lucid home"><span class="logo-mark" aria-hidden="true">l</span>lucid</a>
+    <p class="nav-label">YOUR WORKSPACE</p>
+    <nav class="studio-nav" aria-label="Main">
+      {% for dest, label, mark in [('index.html','Discover','◈'),('evidence.html','Evidence','◎'),('labs.html','Mini labs','◇'),('radar.html','Radar','⊕')] %}
+      <a href="{{ root }}{{ dest }}"{% if page == dest or (dest == 'index.html' and page.startswith('a/')) %} aria-current="page"{% endif %}><span aria-hidden="true">{{ mark }}</span>{{ label }}</a>
+      {% endfor %}
+      <a href="{{ root }}index.html#saved" data-saved-link><span aria-hidden="true">▧</span>Saved <span data-saved-count class="saved-count"></span></a>
     </nav>
+    <div class="sidebar-bottom"><p>Follow your curiosity.<br>Understand the evidence.<br>Make something useful.</p><a href="{{ root }}weekly.html">Weekly digest</a><a href="{{ root }}about.html">How Lucid works</a><a href="{{ root }}feed.xml">RSS feed</a></div>
+  </aside>
+  <div class="studio-workspace">
+    <header class="studio-top"><p>Workspace <span aria-hidden="true">/</span> <strong>{{ {'index.html':'Discover','evidence.html':'Evidence lens','labs.html':'Mini labs','radar.html':'Research radar','weekly.html':'Weekly digest','about.html':'How it works'}.get(page,'Reading room') }}</strong></p><div class="preferences" hidden data-preferences><button type="button" class="quiet-button" id="motion-toggle" aria-pressed="false">Reduce motion</button><label class="sr" for="theme">Appearance</label><select id="theme" aria-label="Appearance"><option value="auto">System theme</option><option value="light">Light</option><option value="dark">Dark</option></select></div></header>
+    <main id="main" tabindex="-1">{% block main %}{% endblock %}</main>
+    <footer class="foot band"><div class="wrap"><p><strong>lucid</strong> / A little clarity goes a long way.</p><p>AI-assisted explanations can contain mistakes. Check the original sources and the limits of each claim.</p><p class="foot-links"><a href="{{ root }}about.html">Our approach</a><a href="{{ root }}weekly.html">Weekly digest</a><a href="{{ root }}feed.xml">RSS</a></p></div></footer>
   </div>
-</header>
-<main id="main">
-{% block main %}{% endblock %}
-</main>
-<footer class="foot band">
-  <div class="wrap foot-in">
-    <p><strong>{{ site.name }}</strong> — {{ site.tagline }}</p>
-    <p>Articles are written by Claude from the original papers and videos, then published automatically. They can contain mistakes: the source link on every article is the final word.</p>
-    <p class="foot-links"><a href="{{ root }}feed.xml">RSS feed</a> <a href="{{ root }}weekly.html">Weekly digest</a> <a href="{{ root }}about.html">How it works</a></p>
-  </div>
-</footer>
-<script src="{{ root }}static/app.js?v={{ build_id }}"></script>
+</div>
+<div class="toast" id="notice" role="status" aria-live="polite"></div>
+<script src="{{ root }}static/labs.js?v={{ build_id }}" defer></script>
+<script src="{{ root }}static/app.js?v={{ build_id }}" defer></script>
 </body>
 </html>

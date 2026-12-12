@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Evidence lens · Lucid{% endblock %}
+{% block desc %}Inspect the claims, source passages and limitations behind Lucid's AI research explanations.{% endblock %}
+{% block main %}
+<section class="band page-head"><div class="wrap"><p class="kicker">EVIDENCE LENS</p><h1>From “sounds right”<br>to “show me why.”</h1><p class="dek">Read the claim, inspect its support, and keep the limitation in view.</p><p class="source-status">{{ mapped|length }} of {{ articles|length }} explanations currently have claim-level mappings. A source link is not a review badge.</p></div></section>
+<div class="band"><div class="wrap">
+{% for a in mapped %}<section class="evidence-article"><h2><a href="a/{{ a.slug }}.html">{{ a.headline }}</a></h2><p class="muted small">{{ a.source.title }} · {{ a.basis_label }}</p>{% include 'evidence_lens.html' %}</section>{% else %}<div class="empty"><h2>Source mappings are being prepared.</h2><p>Every explanation still links to its original paper or video.</p><a class="btn" href="index.html">Explore explanations</a></div>{% endfor %}
+<div class="panel"><h2>How to read these entries</h2><p>Support text is a short paraphrase linked to a specific version and location in the source. Limitations describe what that passage does not establish. These mappings are maintained separately from generated articles; new articles do not receive automatic verification labels.</p><a href="about.html#evidence-policy">Read our evidence policy</a></div>
+</div></div>
+{% endblock %}

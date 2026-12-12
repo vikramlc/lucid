@@ -2,7 +2,7 @@
 {% block title %}{{ a.headline }}{% endblock %}
 {% block desc %}{{ a.tldr|striptags }}{% endblock %}
 {% block bodyclass %}article{% endblock %}
-{% block bodyattrs %}data-slug="{{ a.slug }}"{% endblock %}
+{% block bodyattrs %}data-slug="{{ a.slug }}" data-tags="{{ a.tags|join(',') }}"{% endblock %}
 {% block main %}
 {% set src = a.source %}
 {% set b = a.build %}
@@ -15,35 +15,47 @@
       <h1>{{ a.headline }}</h1>
       <p class="dek">{{ a.one_liner }}</p>
       <p class="meta">{{ a.minutes }} min read · {{ a.difficulty|capitalize }} · Seen {{ a.date|nice_date }}{% if a.buzz %} · {{ a.buzz|join(' · ') }}{% endif %}</p>
+      <p class="source-status">Based on: {{ a.basis_label }} · AI-assisted explanation · No independent review recorded</p>
       <div class="head-actions">
-        <button type="button" class="btn save" data-slug="{{ a.slug }}" aria-pressed="false">Save</button>
+        <button type="button" class="btn save" hidden data-slug="{{ a.slug }}" aria-pressed="false">Save</button>
         {% for label, url in a.links %}<a class="btn ghost" href="{{ url }}" rel="noopener">{{ label }}</a>{% endfor %}
       </div>
     </div>
-    <div class="cover big" data-seed="{{ a.slug }}" data-tags="{{ a.tags|join(',') }}" role="img" aria-label="Generated cover art"></div>
+
   </div>
 </section>
-
+<div class="band reading-controls" hidden><div class="wrap"><div class="reading-toolbar">
+  <div class="reading-modes" role="group" aria-label="Reading depth"><span class="mode-indicator" aria-hidden="true"></span><button type="button" data-mode="brief" aria-pressed="true">The brief</button><button type="button" data-mode="understand" aria-pressed="false">Understand</button><button type="button" data-mode="practice" aria-pressed="false">Try it</button></div>
+  <button type="button" class="mark-read" aria-pressed="false">Mark as read</button>
+</div><p class="status" id="reading-status" aria-live="polite"></p></div></div>
 <nav class="toc band" aria-label="Sections">
   <div class="wrap scroll">
-    <a href="#tldr">TL;DR</a><a href="#simply">Simply put</a><a href="#why">Why it matters</a><a href="#ideas">Key ideas</a><a href="#example">Example</a><a href="#how">How it works</a>{% if a.results %}<a href="#results">Results</a>{% endif %}{% if b.kind != 'none' %}<a href="#build">{{ 'Build it' if b.kind == 'from_scratch' else 'Use it' }}</a>{% endif %}{% if a.key_moments %}<a href="#moments">Key moments</a>{% endif %}<a href="#limits">Limits</a><a href="#glossary">Glossary</a><a href="#quiz">Quiz</a>
+    <a href="#tldr">TL;DR</a><a href="#evidence">Evidence</a><a href="#simply">Simply put</a><a href="#why">Why it matters</a><a href="#ideas">Key ideas</a><a href="#example">Example</a><a href="#how">How it works</a>{% if a.results %}<a href="#results">Results</a>{% endif %}{% if b.kind != 'none' %}<a href="#build">{{ 'Build it' if b.kind == 'from_scratch' else 'Use it' }}</a>{% endif %}{% if a.key_moments %}<a href="#moments">Key moments</a>{% endif %}<a href="#limits">Limits</a><a href="#glossary">Glossary</a><a href="#quiz">Quiz</a>
   </div>
 </nav>
 
 <div class="band body-band">
   <div class="wrap body-grid">
     <article class="prose">
-      <section id="tldr" class="tldr">
+      <section data-reading-group="brief" id="tldr" class="tldr">
         <h2>TL;DR</h2>
         {{ a.tldr|md }}
+        {% if a.limitations %}<p class="brief-caveat"><strong>Keep in mind:</strong> {{ a.limitations[0]|mdi }}</p><a class="small" href="#limits">See all limitations →</a>{% endif %}
       </section>
 
-      <section id="simply">
+      <section id="evidence">
+        <p class="kicker">EVIDENCE LENS</p><h2>Keep the source in view.</h2>
+        {% if a.evidence %}{% include 'evidence_lens.html' %}{% else %}
+        <p class="source-status">Claim-level source mappings have not been added for this explanation yet. Read the original source and the limitations before relying on its claims.</p>
+        <a class="btn ghost" href="{{ src.url }}" rel="noopener">Open the original ↗</a>
+        {% endif %}
+      </section>
+      <section data-reading-group="understand" id="simply">
         <h2>Simply put</h2>
         {{ a.eli12|md }}
       </section>
 
-      <section id="why" class="two">
+      <section data-reading-group="understand" id="why" class="two">
         <div>
           <h2>The problem</h2>
           {{ a.the_problem|md }}
@@ -54,7 +66,7 @@
         </div>
       </section>
 
-      <section id="ideas">
+      <section data-reading-group="understand" id="ideas">
         <h2>Key ideas</h2>
         <div class="ideas">
           {% for i in a.key_ideas %}
@@ -67,12 +79,12 @@
         </div>
       </section>
 
-      <section id="example" class="panel">
+      <section data-reading-group="understand" id="example" class="panel">
         <h2>Worked example: {{ a.worked_example.title|mdi }}</h2>
         {{ a.worked_example.body|md }}
       </section>
 
-      <section id="how">
+      <section data-reading-group="understand" id="how">
         <h2>How it works</h2>
         <ol class="steps">
           {% for s in a.how_it_works %}
@@ -82,7 +94,7 @@
       </section>
 
       {% if a.results %}
-      <section id="results">
+      <section data-reading-group="understand" id="results">
         <h2>What they found</h2>
         <div class="results">
           {% for r in a.results %}
@@ -92,10 +104,12 @@
       </section>
       {% endif %}
 
+      <section data-reading-group="practice" id="mini-labs" class="panel"><h2>Try a small experiment</h2><p>Explore search ranking or precision and recall using synthetic data. These browser exercises teach concepts; they do not reproduce this paper.</p><a class="btn" href="{{ root }}labs.html">Open mini labs ↗</a></section>
       {% if b.kind != 'none' %}
-      <section id="build" class="build">
+      <section data-reading-group="practice" id="build" class="build">
         <h2>{{ 'Build it from scratch' if b.kind == 'from_scratch' else 'Use it in your own work' }}</h2>
         {{ b.summary|md }}
+        <p class="source-status">AI-generated build guide. Execution and reproduction of the paper’s results have not been independently verified.</p>
         <dl class="facts">
           {% if b.time_estimate %}<div><dt>Time</dt><dd>{{ b.time_estimate }}</dd></div>{% endif %}
           {% if b.compute %}<div><dt>Hardware</dt><dd>{{ b.compute|mdi }}</dd></div>{% endif %}
@@ -125,14 +139,14 @@
         {% endif %}
       </section>
       {% elif b.summary %}
-      <section id="build" class="build">
+      <section data-reading-group="practice" id="build" class="build">
         <h2>Nothing to build here</h2>
         {{ b.summary|md }}
       </section>
       {% endif %}
 
       {% if a.key_moments %}
-      <section id="moments">
+      <section data-reading-group="understand" id="moments">
         <h2>Key moments in the video</h2>
         <ul class="moments">
           {% for m in a.key_moments %}
@@ -144,26 +158,26 @@
       </section>
       {% endif %}
 
-      <section id="limits">
+      <section data-reading-group="understand" id="limits">
         <h2>Limits and open questions</h2>
         <ul>{% for l in a.limitations %}<li>{{ l|mdi }}</li>{% endfor %}</ul>
       </section>
 
-      <section id="glossary">
+      <section data-reading-group="understand" id="glossary">
         <h2>Glossary</h2>
         <dl class="gloss">
           {% for g in a.glossary %}<div><dt>{{ g.term }}</dt><dd>{{ g.definition|mdi }}</dd></div>{% endfor %}
         </dl>
       </section>
 
-      <section id="quiz" class="quiz">
-        <h2>Check your understanding</h2>
+      <section data-reading-group="practice" id="quiz" class="quiz">
+        <h2>Check your understanding</h2><noscript><p>Enable JavaScript to answer these questions and reveal their explanations.</p></noscript>
         {% for q in a.quiz %}
         {% set qi = loop.index0 %}
         <fieldset class="q" data-answer="{{ q.answer_index }}">
           <legend>{{ q.question|mdi }}</legend>
           {% for o in q.options %}<button type="button" class="opt" data-i="{{ loop.index0 }}" id="q{{ qi }}o{{ loop.index0 }}">{{ o|mdi }}</button>{% endfor %}
-          <div class="explain" hidden>{{ q.explanation|md }}</div>
+          <div class="explain" aria-live="polite" hidden>{{ q.explanation|md }}</div>
         </fieldset>
         {% endfor %}
         <p id="quizscore" class="status" aria-live="polite"></p>
@@ -220,7 +234,6 @@
     <div class="cards3">
       {% for r in related %}
       <a class="mini" href="{{ r.slug }}.html">
-        <div class="cover" data-seed="{{ r.slug }}" data-tags="{{ r.tags|join(',') }}"></div>
         <span class="strip-tag">{{ r.tags[0] }}</span>
         <span class="strip-title">{{ r.headline }}</span>
         <span class="strip-meta">{{ r.minutes }} min · {{ r.verdict_label }}</span>

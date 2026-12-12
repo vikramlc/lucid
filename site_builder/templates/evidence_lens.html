@@ -1,0 +1,15 @@
+<div class="evidence-lens" data-evidence-lens>
+  <div class="evidence-selector" data-evidence-selector hidden aria-label="Choose a claim"></div>
+  <div class="evidence-panels">
+  {% for e in a.evidence %}
+    <section class="evidence-panel" id="claim-{{ a.slug }}-{{ e.id }}" data-evidence-panel aria-labelledby="claim-title-{{ a.slug }}-{{ e.id }}">
+      <p class="kicker">SOURCE-LINKED CLAIM · {{ loop.index }}</p>
+      <h3 id="claim-title-{{ a.slug }}-{{ e.id }}" data-claim-title>{{ e.claim }}</h3>
+      <h4>What supports it</h4><p>{{ e.support }}</p>
+      <h4>What it does not establish</h4><p>{{ e.limitation }}</p>
+      <a class="btn ghost" href="{{ e.source_url }}" rel="noopener">{{ e.source_label }} ↗</a>
+      <p class="source-status">Source mapping added {{ e.checked_at|nice_date }} · AI-assisted paraphrase, not a quotation or independent reproduction.</p>
+    </section>
+  {% endfor %}
+  </div>
+</div>
