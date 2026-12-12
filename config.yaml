@@ -47,6 +47,17 @@ sources:
     enabled: true
     min_points: 25
     days: 4
+  reddit:                 # AI subreddits. Best with REDDIT_CLIENT_ID/SECRET (free app); see README
+    enabled: true
+    days: 7
+    min_points: 20        # API mode only: ignore posts with fewer upvotes
+    subreddits: [MachineLearning, LocalLLaMA, mlscaling, reinforcementlearning]
+  github:                 # stars on papers' code + new repos taking off. GITHUB_TOKEN optional
+    enabled: true
+    days: 14              # how new a repo must be to count as "taking off"
+    min_stars: 20
+    max_repos: 40         # repos to check per run (each costs one README download)
+    max_lookups: 30       # star lookups for papers whose code link we already know
   x:                      # X (Twitter). Needs X_BEARER_TOKEN in the environment.
     enabled: true
     days: 4

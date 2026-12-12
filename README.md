@@ -10,9 +10,11 @@ is a fast static website, sorted by date, that you can read daily and share with
 
 ```
  Hugging Face Daily Papers ┐
- arXiv (cs.AI, cs.LG, …)   │                        ┌─ full paper text (arXiv HTML)
- Hacker News               ├─► merge + rank by buzz ─┤   or PDF, or video transcript
- X researchers  (optional) │     content/radar.json  └─► Claude ─► content/articles/*.json
+ arXiv (cs.AI, cs.LG, …)   │
+ Hacker News               │                        ┌─ full paper text (arXiv HTML)
+ Reddit (AI subreddits)    ├─► merge + rank by buzz ─┤   or PDF, or video transcript
+ GitHub (repo stars)       │     content/radar.json  └─► Claude ─► content/articles/*.json
+ X researchers  (optional) │                                            │
  Bluesky researchers       │                                            │
  YouTube channels          ┘                                            ▼
                                                      static site (dist/) ─► GitHub Pages
@@ -29,7 +31,7 @@ is a fast static website, sorted by date, that you can read daily and share with
   in normal words · **Build it from scratch** (runnable code steps, time and hardware
   estimates, pitfalls, how to check it works) or **Use it in your work** · limits ·
   glossary (terms get hover definitions in the text) · a 3-question quiz · "Our take"
-  verdict · who's talking about it on X, Bluesky, Hacker News and Hugging Face. Video
+  verdict · who's talking about it on X, Bluesky, Reddit, Hacker News, GitHub and Hugging Face. Video
   articles also get clickable key moments.
 - **Weekly**: each week's articles, most-discussed first.
 - **Radar**: everything the crawler found, ranked, with status (written / queued / request).
@@ -65,7 +67,7 @@ python -m pipeline add https://arxiv.org/abs/2612.15016 https://www.youtube.com/
 1. Push this folder to a new GitHub repository.
 2. In the repo: **Settings → Pages → Source: GitHub Actions**.
 3. **Settings → Secrets and variables → Actions**, add `ANTHROPIC_API_KEY`
-   (optional: `X_BEARER_TOKEN`, `YT_PROXY_URL`).
+   (optional: `X_BEARER_TOKEN`, `YT_PROXY_URL`, `REDDIT_CLIENT_ID` + `REDDIT_CLIENT_SECRET`).
 4. In `config.yaml`, set `site.base_url` to your Pages URL and `site.repo` to `owner/repo`.
 5. Run the **Daily crawl and publish** workflow once by hand (Actions tab), after that it runs
    every morning at 06:15 UTC.
@@ -103,6 +105,15 @@ article**, so 6 papers a day is about $45-90 a month. To spend less: lower
 
 - **X (Twitter)** needs a paid API token (`X_BEARER_TOKEN`). Without it the source is skipped;
   Hugging Face Daily Papers, Hacker News and Bluesky still capture most researcher buzz.
+- **Reddit** (r/MachineLearning, r/LocalLLaMA, r/mlscaling, r/reinforcementlearning) blocks most
+  anonymous requests. For reliable data with upvote counts, make a free "script" app at
+  https://www.reddit.com/prefs/apps and add its id and secret as `REDDIT_CLIENT_ID` and
+  `REDDIT_CLIENT_SECRET`. Without them Lucid tries the public feeds, which Reddit usually
+  refuses from cloud servers, and skips Reddit if so.
+- **GitHub** stars measure how much builders care: Lucid finds brand-new repos that link an
+  arXiv paper from around the time they were made (almost always that paper's own code), and
+  looks up stars for papers whose code link it already knows. Stars on old, general-purpose
+  repos are ignored. Works without a token; GitHub Actions supplies one automatically.
 - **YouTube** transcripts are often blocked from cloud servers (including GitHub Actions). If
   video articles fail there, set `YT_PROXY_URL` to a residential proxy, or run
   `python -m pipeline add <youtube url>` on your own machine and push.

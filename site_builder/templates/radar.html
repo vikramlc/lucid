@@ -5,7 +5,7 @@
 <section class="band page-head">
   <div class="wrap">
     <h1>Research radar</h1>
-    <p class="dek">Everything the crawler found{% if crawled_at %} on its last run ({{ crawled_at[:10]|nice_date }}, {{ crawled_at[11:16] }} UTC){% endif %}, ranked by buzz across Hugging Face, Hacker News, X, Bluesky and YouTube. The top items become articles automatically.</p>
+    <p class="dek">Everything the crawler found{% if crawled_at %} on its last run ({{ crawled_at[:10]|nice_date }}, {{ crawled_at[11:16] }} UTC){% endif %}, ranked by buzz across Hugging Face, Hacker News, Reddit, GitHub, X, Bluesky and YouTube. The top items become articles automatically.</p>
   </div>
 </section>
 <div class="band">
@@ -37,7 +37,7 @@
       </tbody>
     </table>
     </div>
-    <p class="muted small">Showing the top {{ rows|length }} of {{ total }} items. Buzz combines upvotes, points, researcher mentions and views, and fades over about two weeks.</p>
+    <p class="muted small">Showing the top {{ rows|length }} of {{ total }} items. Buzz combines upvotes, points, researcher mentions, GitHub stars and views, and fades over about two weeks.</p>
   </div>
 </div>
 {% endblock %}

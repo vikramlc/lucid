@@ -92,6 +92,12 @@ def buzz(a: dict) -> list[str]:
         out.append(f"{s['x_mentions']} researcher post{'s' if s['x_mentions'] > 1 else ''} on X")
     if s.get("bsky_mentions"):
         out.append(f"{s['bsky_mentions']} post{'s' if s['bsky_mentions'] > 1 else ''} on Bluesky")
+    if s.get("reddit_points"):
+        out.append(f"{compact(s['reddit_points'])} upvotes on Reddit")
+    elif s.get("reddit_mentions"):
+        out.append(f"{s['reddit_mentions']} Reddit thread{'s' if s['reddit_mentions'] > 1 else ''}")
+    if s.get("gh_stars"):
+        out.append(f"{compact(s['gh_stars'])} stars on GitHub")
     if s.get("yt_views"):
         out.append(f"{compact(s['yt_views'])} views")
     return out

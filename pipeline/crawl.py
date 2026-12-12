@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from .models import Candidate, now_utc
 from .sources import SOURCES
 from .sources import arxiv as arxiv_source
+from .sources import github as github_source
 from .store import load_state, save_radar
 
 AI_CATEGORIES = {"cs.AI", "cs.LG", "cs.CL", "cs.CV", "cs.RO", "cs.MA", "cs.NE", "cs.IR", "stat.ML",
@@ -21,6 +22,8 @@ def score(c: Candidate, cfg: dict, today: datetime) -> float:
         + 1.5 * math.log1p(s.get("hn_points", 0) / 5)
         + 3.0 * s.get("x_mentions", 0) + 0.5 * math.log1p(s.get("x_likes", 0) / 50)
         + 2.0 * s.get("bsky_mentions", 0) + 0.5 * math.log1p(s.get("bsky_likes", 0) / 20)
+        + 1.5 * min(s.get("reddit_mentions", 0), 3) + 1.5 * math.log1p(s.get("reddit_points", 0) / 10)
+        + 1.2 * math.log1p(s.get("gh_stars", 0) / 10)
         + 1.0 * math.log1p(s.get("yt_views", 0) / 5000)
         + (0.5 if c.code_url else 0)
     )
@@ -78,6 +81,18 @@ def crawl(cfg: dict) -> list[Candidate]:
         c.score = score(c, cfg, today)
         out.append(c)
     out.sort(key=lambda c: c.score, reverse=True)
+
+    # Stars for the leading papers' code, then re-rank with them.
+    gh = (cfg.get("sources") or {}).get("github") or {}
+    if gh.get("enabled"):
+        try:
+            looked = github_source.enrich(out, gh)
+            print(f"  github: looked up stars for {looked} repos")
+        except Exception as exc:
+            print(f"  github: star lookups failed ({exc.__class__.__name__}: {exc})")
+        for c in out:
+            c.score = score(c, cfg, today)
+        out.sort(key=lambda c: c.score, reverse=True)
     return out
 
 

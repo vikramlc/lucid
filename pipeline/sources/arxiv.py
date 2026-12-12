@@ -1,6 +1,7 @@
 """arXiv: the raw firehose of new papers, plus metadata lookups by id."""
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime
 
@@ -9,6 +10,7 @@ import feedparser
 from ..models import Candidate, http_get, iso_date
 
 API = "https://export.arxiv.org/api/query"
+GITHUB_LINK = re.compile(r"https?://github\.com/[\w.-]+/[\w.-]+")
 
 
 def _entry_to_candidate(e) -> Candidate | None:
@@ -22,6 +24,8 @@ def _entry_to_candidate(e) -> Candidate | None:
         cats.remove(primary)
         cats.insert(0, primary)
     code = next((l["href"] for l in e.get("links", []) if "github.com" in l.get("href", "")), "")
+    if not code and (m := GITHUB_LINK.search(e.get("summary", ""))):
+        code = m.group(0).rstrip(".")
     return Candidate(
         key=f"arxiv:{pid}",
         kind="paper",
