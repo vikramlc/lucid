@@ -25,6 +25,7 @@ from pygments.util import ClassNotFound
 from pipeline.models import ROOT
 from pipeline.schema import VERDICTS
 from pipeline.store import load_articles, load_radar, load_state
+from .evidence import load_evidence
 
 HERE = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
@@ -105,6 +106,8 @@ def buzz(a: dict) -> list[str]:
 
 def enrich(a: dict) -> dict:
     a["minutes"] = max(3, round(_words(a) / 220) + len(a.get("build", {}).get("steps", [])))
+    a["brief_minutes"] = max(1, round(len(a.get("tldr", "").split()) / 220))
+    a["basis_label"] = {"html": "Full paper text", "pdf": "Full paper PDF", "transcript": "Video transcript", "abstract": "Abstract only"}.get(a.get("basis"), "Source basis unknown")
     a["verdict_label"] = VERDICTS.get(a.get("verdict", {}).get("level", ""), "")
     a["buzz"] = buzz(a)
     a["has_build"] = a.get("build", {}).get("kind") in ("from_scratch", "use_it") and bool(a["build"].get("steps"))
@@ -178,6 +181,9 @@ def build(cfg: dict) -> Path:
 
     articles = [enrich(a) for a in load_articles()]
     articles.sort(key=lambda a: (a["date"], a.get("score", 0)), reverse=True)
+    evidence = load_evidence(ROOT / "content" / "evidence.json", articles)
+    for a in articles:
+        a["evidence"] = evidence.get(a["slug"], [])
     state = load_state()
     crawled_at, radar = load_radar()
 
@@ -207,12 +213,15 @@ def build(cfg: dict) -> Path:
                            "pct": round(100 * c.score / top_score), "buzz": buzz({"signals": c.signals})})
     render("radar.html", "radar.html", rows=radar_rows, crawled_at=crawled_at, total=len(radar))
     render("about.html", "about.html", count=len(articles))
+    render("evidence.html", "evidence.html", articles=articles,
+           mapped=[a for a in articles if a["evidence"]])
+    render("labs.html", "labs.html")
 
     # RSS + sitemap for readers and search engines
     base = site.get("base_url", "").rstrip("/")
     render("feed.xml", "feed.xml", items=articles[:50], base=base,
            rfc822=lambda iso: format_datetime(datetime.fromisoformat(iso[:10] + "T08:00:00+00:00")))
-    urls = [f"{base}/", f"{base}/weekly.html", f"{base}/radar.html", f"{base}/about.html"]
+    urls = [f"{base}/", f"{base}/weekly.html", f"{base}/radar.html", f"{base}/about.html", f"{base}/evidence.html", f"{base}/labs.html"]
     urls += [f"{base}/a/{a['slug']}.html" for a in articles]
     (DIST / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

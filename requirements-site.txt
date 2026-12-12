@@ -1,0 +1,7 @@
+# Build and test existing content without model SDKs or API calls.
+Jinja2>=3.1
+markdown-it-py>=3.0
+Pygments>=2.18
+PyYAML>=6.0
+requests>=2.32
+beautifulsoup4>=4.12

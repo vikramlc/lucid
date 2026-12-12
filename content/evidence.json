@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "articles": {
+    "2026-12-10-ai-models-know-more-than-they-say-a-field-guide-to-testing": [
+      {
+        "id": "prompt-conditions",
+        "claim": "A model's factual recall can change with the form of the question.",
+        "support": "The introduction discusses factual-recall experiments in which sentence completion and direct questions produce different answers about the same fact.",
+        "limitation": "Changing the prompt can also change the clues supplied. A different answer alone does not isolate access to prior knowledge.",
+        "source_url": "https://arxiv.org/html/2612.17246v1#S1.p1.1",
+        "source_label": "Introduction · first paragraph · v1",
+        "checked_at": "2026-12-12"
+      },
+      {
+        "id": "recovery-versus-use",
+        "claim": "Recovering information and showing that a model uses it are different tests.",
+        "support": "The abstract distinguishes probes that recover information from interventions that test its role in a decision.",
+        "limitation": "The probe may learn part of the task. Recovered information is not, by itself, a causal explanation of a model's answer.",
+        "source_url": "https://arxiv.org/html/2612.17246v1#abstract1.1",
+        "source_label": "Abstract · v1",
+        "checked_at": "2026-12-12"
+      }
+    ],
+    "2026-12-10-ai-coding-agents-can-build-search-engines-that-run-but-the": [
+      {
+        "id": "held-out-evaluation",
+        "claim": "Development feedback and final evaluation use separate queries.",
+        "support": "The abstract describes 47 tasks with public validation data for development and private held-out queries for isolated evaluation.",
+        "limitation": "This separation reduces direct tuning to final queries; it does not establish generalization to every search task or dataset.",
+        "source_url": "https://arxiv.org/html/2612.16984v1#abstract1.1",
+        "source_label": "Abstract · benchmark design · v1",
+        "checked_at": "2026-12-12"
+      },
+      {
+        "id": "beyond-execution",
+        "claim": "Executable solutions can still fail quality and resource requirements.",
+        "support": "The authors report limitations in balancing retrieval quality, latency and resource constraints, even when agents produce executable solutions.",
+        "limitation": "These findings depend on the benchmark tasks and agent setups. They are not a universal measure of software-engineering ability.",
+        "source_url": "https://arxiv.org/html/2612.16984v1#abstract1.1",
+        "source_label": "Abstract · reported findings · v1",
+        "checked_at": "2026-12-12"
+      }
+    ]
+  }
+}

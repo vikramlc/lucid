@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Mini labs · Lucid{% endblock %}
+{% block desc %}Learn AI evaluation through two free, interactive browser experiments using synthetic data. No setup or API key required.{% endblock %}
+{% block bodyclass %}labs-page{% endblock %}
+{% block main %}
+<section class="band page-head"><div class="wrap"><p class="kicker">MINI LABS</p><h1>Don't just read the idea.<br><span>Change something.</span></h1><p class="dek">Two small experiments. Any laptop or phone. No installation, account, or AI calls.</p><p class="source-status">Educational exercises with synthetic data. These are not reproductions of paper results.</p><div class="lab-jumps"><a class="btn ghost" href="#ranking">Search ranking ↗</a><a class="btn ghost" href="#threshold">Decision thresholds ↗</a></div><p class="status" id="lab-progress" aria-live="polite"></p></div></section>
+<div class="band"><div class="wrap lab-stack">
+<section id="ranking" class="lab-panel" data-lab="ranking" aria-labelledby="ranking-title">
+  <p class="kicker">01 / RETRIEVAL · ABOUT 5 MINUTES</p><h2 id="ranking-title">What should rank first?</h2><p>The query is <strong>“retrieval quality.”</strong> Increase the length penalty to see how repeated query words and document length compete.</p>
+  <noscript><p class="panel">Enable JavaScript to adjust the experiment. At zero penalty, the repetitive passage leads; with full normalization, the concise explanation leads.</p></noscript>
+  <div class="lab-controls" hidden><label class="range-label" for="ranking-penalty">Length penalty <output id="ranking-value" for="ranking-penalty">0.0</output></label><input type="range" id="ranking-penalty" min="0" max="1" step="0.1" value="0" aria-describedby="ranking-explanation"><div class="range-ends"><span>Count repeated matches</span><span>Normalize by length</span></div></div>
+  <ol class="ranking-results" id="ranking-results">
+    <li data-document="repeated"><span class="rank-position">1</span><div><h3>A longer, repetitive passage</h3><p>Retrieval quality retrieval quality is the subject of this broad overview of systems, examples, background, methods, discussions and many additional observations for readers.</p></div><span class="rank-score"><b>4.00</b><small>toy score</small></span></li>
+    <li data-document="concise"><span class="rank-position">2</span><div><h3>A concise explanation</h3><p>Retrieval quality depends on useful evidence.</p></div><span class="rank-score"><b>2.00</b><small>toy score</small></span></li>
+    <li data-document="partial"><span class="rank-position">3</span><div><h3>A partial match</h3><p>Good evidence improves answer quality.</p></div><span class="rank-score"><b>1.00</b><small>toy score</small></span></li>
+  </ol>
+  <p id="ranking-explanation" class="lab-explanation" aria-live="polite">The longer passage leads because it repeats both query words. That does not make it more informative.</p>
+  <details><summary>How the toy score works</summary><p>Count occurrences of the query words and divide by the document word count raised to the chosen penalty. Zero ignores length; one divides by word count. This rule is intentionally simple: it is not BM25 or semantic search.</p><p><strong>Check your understanding:</strong> Does a changed ranking prove that search quality improved? No—you need relevance judgments and a fixed evaluation set.</p></details>
+  <div class="lab-actions lab-controls" hidden><button type="button" class="btn ghost" data-lab-reset="ranking">Reset baseline</button><label class="toggle"><input type="checkbox" data-lab-complete="ranking">I've finished this exercise</label></div>
+</section>
+<section id="threshold" class="lab-panel" data-lab="threshold" aria-labelledby="threshold-title">
+  <p class="kicker">02 / EVALUATION · ABOUT 5 MINUTES</p><h2 id="threshold-title">Which mistakes can you accept?</h2><p>Eight synthetic results have scores and known relevance labels. A result is accepted when its score is at least the threshold. Moving the threshold changes which errors you make.</p>
+  <noscript><p class="panel">Enable JavaScript to change the threshold. At the default 0.50 cutoff, precision is 60% and recall is 75%.</p></noscript>
+  <div class="lab-controls" hidden><label class="range-label" for="decision-threshold">Decision threshold <output id="threshold-value" for="decision-threshold">0.50</output></label><input type="range" id="decision-threshold" min="0" max="1" step="0.05" value="0.5" aria-describedby="threshold-explanation"></div>
+  <dl class="metric-grid"><div><dt>Precision</dt><dd id="lab-precision">60%</dd><p>Relevant / accepted</p></div><div><dt>Recall</dt><dd id="lab-recall">75%</dd><p>Accepted / all relevant</p></div><div><dt>False positives / misses</dt><dd id="lab-errors">2 / 1</dd><p>Accepted irrelevant / rejected relevant</p></div></dl>
+  <table class="threshold-table"><caption>Synthetic evaluation set</caption><thead><tr><th scope="col">Item</th><th scope="col">Score</th><th scope="col">Known label</th><th scope="col">Decision</th></tr></thead><tbody id="threshold-results">
+  {% for id,score,relevant,accepted in [('A','0.92',true,true),('B','0.83',true,true),('C','0.76',false,true),('D','0.68',true,true),('E','0.58',false,true),('F','0.49',true,false),('G','0.36',false,false),('H','0.12',false,false)] %}<tr><th scope="row">{{ id }}</th><td>{{ score }}</td><td>{{ 'Relevant' if relevant else 'Not relevant' }}</td><td>{{ 'Accept' if accepted else 'Reject' }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p id="threshold-explanation" class="lab-explanation" aria-live="polite">At 0.50, three relevant results are accepted, two irrelevant results are accepted and one relevant result is missed.</p>
+  <details><summary>What this experiment does—and doesn't—show</summary><p>Precision asks how many accepted results were relevant. Recall asks how many relevant results were accepted. If no results are accepted, precision is undefined, not zero. These invented scores illustrate the tradeoff; they are not calibrated probabilities or model predictions.</p><p><strong>Check your understanding:</strong> Is there one best threshold? It depends on the cost of false positives versus misses, and on an independent evaluation set.</p></details>
+  <div class="lab-actions lab-controls" hidden><button type="button" class="btn ghost" data-lab-reset="threshold">Reset baseline</button><label class="toggle"><input type="checkbox" data-lab-complete="threshold">I've finished this exercise</label></div>
+</section>
+<p class="muted small">Completion is self-reported and stored only in this browser. It is not a certification of understanding.</p>
+<a href="index.html">Find your next idea →</a>
+</div></div>
+{% endblock %}
