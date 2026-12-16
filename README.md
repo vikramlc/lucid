@@ -203,3 +203,7 @@ dist/                    built site (not committed)
 - **Concept map**: link articles through their "learn these first" concepts.
 - **Batch API**: write the daily articles through the Message Batches API for half the cost
   when you don't need them within minutes.
+
+## Local full-stack preview
+
+The goal-based local application is documented in [LOCAL_APP.md](LOCAL_APP.md). It runs separately from GitHub Pages and keeps its database on your machine. The first working slice includes goal entry, a small engineering source catalog, a background refresh worker, local model drafts, source previews, saves and a retry safety mini lab.

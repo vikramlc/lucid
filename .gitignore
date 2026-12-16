@@ -4,3 +4,7 @@ __pycache__/
 dist/
 .DS_Store
 node_modules/
+apps/web/.next/
+apps/web/next-env.d.ts
+*.tsbuildinfo
+.env.local
