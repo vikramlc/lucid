@@ -63,6 +63,12 @@ class Citation(Base):
     passage_id: Mapped[str] = mapped_column(ForeignKey('passages.id'))
     claim: Mapped[str] = mapped_column(Text)
     caveat: Mapped[str] = mapped_column(Text)
+class BriefLesson(Base):
+    __tablename__ = 'brief_lessons'
+    brief_id: Mapped[str] = mapped_column(ForeignKey('briefs.id'), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    payload: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 class Job(Base):
     __tablename__ = 'jobs'
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
@@ -74,6 +80,10 @@ class Job(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     leased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+class JobTarget(Base):
+    __tablename__ = 'job_targets'
+    job_id: Mapped[str] = mapped_column(ForeignKey('jobs.id'), primary_key=True)
+    brief_id: Mapped[str] = mapped_column(ForeignKey('briefs.id'), index=True)
 class Saved(Base):
     __tablename__ = 'saved'
     workspace_id: Mapped[str] = mapped_column(ForeignKey('workspaces.id'), primary_key=True)

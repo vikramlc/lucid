@@ -5,7 +5,7 @@ import {useEffect,useState} from 'react';
 
 type CheckedClaim={id:string;claim:string;support:string;limitation:string;source_url:string;source_label:string;checked_at:string};
 type CheckedArticle={article_title:string;claims:CheckedClaim[]};
-type DraftClaim={brief_id:string;document_title:string;publisher:string;claim:string;caveat:string;passage:string;source_url:string};
+type DraftClaim={brief_id:string;document_title:string;publisher:string;status:string;claim:string;caveat:string;passage:string;source_url:string};
 type EvidenceData={checked:CheckedArticle[];drafts:DraftClaim[]};
 
 export default function EvidenceArchive(){
@@ -36,10 +36,10 @@ export default function EvidenceArchive(){
       {!data&&!error&&<p className="empty" role="status">Loading evidence…</p>}
       {data&&<>
         <section className="evidencesection">
-          <div className="sectionhead"><h2>Your desk</h2><span>{data.drafts.length} AI draft claim{data.drafts.length===1?'':'s'}</span></div>
-          <p className="evidencenote">These claims are linked to source passages, but have not been independently checked.</p>
+          <div className="sectionhead"><h2>Your desk</h2><span>{data.drafts.length} source-linked claim{data.drafts.length===1?'':'s'}</span></div>
+          <p className="evidencenote">The status on each card distinguishes a source-mapped lesson from an AI draft. Open the original for full context.</p>
           {data.drafts.length===0?<div className="empty">No AI draft claims in this goal yet. Source previews do not include claim-level evidence.</div>:data.drafts.map((item,i)=><article className="evidence" key={`${item.brief_id}-${i}`}>
-            <p className="eyebrow">AI DRAFT · {item.publisher}</p>
+            <p className="eyebrow">{item.status==='curated'?'SOURCE-MAPPED LESSON':'AI DRAFT'} · {item.publisher}</p>
             <h3>{item.claim}</h3>
             <p><b>Source passage:</b> {item.passage}</p>
             <p><b>Boundary:</b> {item.caveat}</p>

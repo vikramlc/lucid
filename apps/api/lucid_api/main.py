@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
-from .db import Base, engine, SessionLocal, Workspace, Document, Brief, Citation, Passage, Job, Saved, LabAttempt
+from .db import Base, engine, SessionLocal, Workspace, Document, Brief, BriefLesson, Citation, Passage, Job, JobTarget, Saved, LabAttempt
 from .content import seed, LEGACY
 from .worker import choose, score
 
@@ -45,12 +45,12 @@ def evidence_json(db,workspace_id=None):
     drafts=[]
     if workspace_id:
         workspace_or_404(db,workspace_id)
-        for b in db.scalars(select(Brief).where(Brief.workspace_id==workspace_id,Brief.status=='ai_draft').order_by(Brief.created_at.desc())):
+        for b in db.scalars(select(Brief).where(Brief.workspace_id==workspace_id,Brief.status.in_(['ai_draft','curated'])).order_by(Brief.created_at.desc())):
             d=db.get(Document,b.document_id)
             for c in db.scalars(select(Citation).where(Citation.brief_id==b.id)):
                 p=db.get(Passage,c.passage_id)
                 if p and p.document_id==d.id:
-                    drafts.append({'brief_id':b.id,'document_title':d.title,'publisher':d.publisher,'claim':c.claim,'caveat':c.caveat,'passage':p.body[:500]+('…' if len(p.body)>500 else ''),'source_url':d.canonical_url+('#'+p.anchor if p.anchor else '')})
+                    drafts.append({'brief_id':b.id,'document_title':d.title,'publisher':d.publisher,'status':b.status,'claim':c.claim,'caveat':c.caveat,'passage':p.body[:500]+('…' if len(p.body)>500 else ''),'source_url':d.canonical_url+('#'+p.anchor if p.anchor else '')})
     return {'checked':checked_evidence(),'drafts':drafts}
 @app.get('/health')
 def health():return {'ok':True}
@@ -101,6 +101,21 @@ def cancel(id:str,db:Session=Depends(session)):
     if not j:raise HTTPException(404,'Job not found')
     if j.status in ['queued','running']:j.status='cancelled';j.stage='Cancelled';db.commit()
     return job_json(j)
+@app.post('/briefs/{id}/expand',status_code=202)
+def expand_brief(id:str,db:Session=Depends(session)):
+    return queue_brief_job(id,db,False)
+@app.post('/briefs/{id}/regenerate',status_code=202)
+def regenerate_brief(id:str,db:Session=Depends(session)):
+    return queue_brief_job(id,db,True)
+def queue_brief_job(id,db,force):
+    b=db.get(Brief,id)
+    if not b:raise HTTPException(404,'Brief not found')
+    if db.get(BriefLesson,id) and not force:return {'id':'','status':'done','stage':'Full lesson ready','error':'','attempts':0}
+    active=db.scalar(select(Job).join(JobTarget,JobTarget.job_id==Job.id).where(JobTarget.brief_id==id,Job.status.in_(['queued','running'])).limit(1))
+    if active:return job_json(active)
+    job=Job(workspace_id=b.workspace_id,kind='regenerate' if force else 'expand');db.add(job);db.flush()
+    db.add(JobTarget(job_id=job.id,brief_id=id));db.commit()
+    return job_json(job)
 @app.get('/briefs/{id}')
 def brief(id:str,db:Session=Depends(session)):
     b=db.get(Brief,id)
@@ -112,7 +127,15 @@ def brief(id:str,db:Session=Depends(session)):
         if p and p.document_id==d.id:citations.append({'claim':c.claim,'caveat':c.caveat,'passage':p.body[:500]+('…' if len(p.body)>500 else ''),'heading':p.heading,'source_url':d.canonical_url+('#'+p.anchor if p.anchor else '')})
     summary=b.summary
     if b.status=='source_only' and len(summary)>360: summary=summary[:360].rstrip()+'…'
-    return {'id':b.id,'workspace_id':w.id,'document':doc_json(d),'headline':b.headline,'summary':summary,'relevance':b.relevance,'implementation':b.implementation,'limitation':b.limitation,'model':b.model,'status':b.status,'citations':citations}
+    passages=list(db.scalars(select(Passage).where(Passage.document_id==d.id).order_by(Passage.position)))
+    guide=[];seen=set()
+    for p in passages:
+        if p.heading in seen:continue
+        seen.add(p.heading)
+        guide.append({'heading':p.heading or 'Source note','excerpt':p.body[:380]+('…' if len(p.body)>380 else ''),'source_url':d.canonical_url+('#'+p.anchor if p.anchor else '')})
+        if len(guide)==5:break
+    lesson=db.get(BriefLesson,b.id)
+    return {'id':b.id,'workspace_id':w.id,'document':doc_json(d),'headline':b.headline,'summary':summary,'relevance':b.relevance,'implementation':b.implementation,'limitation':b.limitation,'model':b.model,'status':b.status,'citations':citations,'source_guide':guide,'lesson':json.loads(lesson.payload) if lesson else None}
 @app.put('/workspaces/{wid}/saved/{did}')
 def save(wid:str,did:str,db:Session=Depends(session)):
     workspace_or_404(db,wid)
