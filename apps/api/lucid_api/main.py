@@ -1,11 +1,12 @@
 from contextlib import asynccontextmanager
+import json
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 from .db import Base, engine, SessionLocal, Workspace, Document, Brief, Citation, Passage, Job, Saved, LabAttempt
-from .content import seed
+from .content import seed, LEGACY
 from .worker import choose, score
 
 @asynccontextmanager
@@ -32,8 +33,33 @@ def workspace_or_404(db,id):
 
 def profile_json(w):return {'id':w.id,'goal':w.goal,'role':w.role,'level':w.level,'minutes':w.minutes,'context':w.context}
 def doc_json(d):return {'id':d.id,'title':d.title,'publisher':d.publisher,'url':d.canonical_url,'published_at':d.published_at,'fetched_at':d.fetched_at.isoformat() if d.fetched_at else None,'status':d.status,'source_kind':d.source_kind}
+def checked_evidence():
+    rows=json.loads((LEGACY/'evidence.json').read_text())['articles']
+    result=[]
+    for slug,claims in rows.items():
+        path=LEGACY/'articles'/f'{slug}.json'
+        title=json.loads(path.read_text())['headline'] if path.exists() else slug.replace('-',' ')
+        result.append({'article_title':title,'claims':claims})
+    return result
+def evidence_json(db,workspace_id=None):
+    drafts=[]
+    if workspace_id:
+        workspace_or_404(db,workspace_id)
+        for b in db.scalars(select(Brief).where(Brief.workspace_id==workspace_id,Brief.status=='ai_draft').order_by(Brief.created_at.desc())):
+            d=db.get(Document,b.document_id)
+            for c in db.scalars(select(Citation).where(Citation.brief_id==b.id)):
+                p=db.get(Passage,c.passage_id)
+                if p and p.document_id==d.id:
+                    drafts.append({'brief_id':b.id,'document_title':d.title,'publisher':d.publisher,'claim':c.claim,'caveat':c.caveat,'passage':p.body[:500]+('…' if len(p.body)>500 else ''),'source_url':d.canonical_url+('#'+p.anchor if p.anchor else '')})
+    return {'checked':checked_evidence(),'drafts':drafts}
 @app.get('/health')
 def health():return {'ok':True}
+@app.get('/evidence')
+def evidence(db:Session=Depends(session)):
+    return evidence_json(db)
+@app.get('/workspaces/{id}/evidence')
+def workspace_evidence(id:str,db:Session=Depends(session)):
+    return evidence_json(db,id)
 @app.post('/workspaces',status_code=201)
 def create(profile:Profile,db:Session=Depends(session)):
     w=Workspace(**profile.model_dump());db.add(w);db.commit();return profile_json(w)

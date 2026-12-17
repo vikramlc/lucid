@@ -14,7 +14,7 @@ Open **http://localhost:3005**. The API is available at **http://localhost:8015/
 
 Create a goal with any role and optional domain, stack, or challenge. The desk displays catalog matches immediately. A refresh runs in the worker, retrieves approved public pages, keeps bounded passages, and prepares a source preview. If the local model is configured and reachable, it attempts one draft with a source passage ID. Model drafts are labeled as drafts; passage links are provenance, not independent review. If local inference fails, source previews remain usable and the job reports the model error. Recent goals appear in the sidebar and on the start screen.
 
-The retry safety mini lab lives inside the local app. Attempts are stored in PostgreSQL for the current workspace. Other existing mini labs and the full article archive remain linked from the public site.
+The Evidence archive lives inside the local app. It shows source-linked AI draft claims for the current goal alongside manually checked claims imported from the earlier Lucid archive, with their review status clearly separated. The retry safety mini lab also lives inside the local app, and attempts are stored in PostgreSQL for the current workspace. Other existing mini labs and the full article archive remain linked from the public site.
 
 ## Stop and retain data
 

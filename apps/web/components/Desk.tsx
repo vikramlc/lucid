@@ -71,7 +71,7 @@ export default function Desk() {
         <nav aria-label="Main navigation">
           <button className={view==='all'?'active':''} onClick={()=>setView('all')}>◈ &nbsp;Your desk</button>
           <button className={view==='saved'?'active':''} onClick={()=>setView('saved')}>▧ &nbsp;Saved</button>
-          <a href="https://vikramlc.github.io/lucid/evidence.html">◎ &nbsp;Evidence archive</a>
+          <a href="/evidence">◎ &nbsp;Evidence archive</a>
           <a href="/lab">◇ &nbsp;Mini lab</a>
         </nav>
       </div>
