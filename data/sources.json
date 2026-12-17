@@ -16,5 +16,35 @@
     "title": "How we improved push processing on GitHub",
     "publisher": "GitHub Engineering",
     "published_at": "2024-06-11"
+  },
+  {
+    "url": "https://redis.io/docs/latest/develop/data-types/",
+    "title": "Redis data types",
+    "publisher": "Redis documentation",
+    "source_kind": "official_docs"
+  },
+  {
+    "url": "https://redis.io/docs/latest/integrate/spring-framework-cache/cache/",
+    "title": "Use Redis with the Spring cache abstraction",
+    "publisher": "Redis documentation",
+    "source_kind": "official_docs"
+  },
+  {
+    "url": "https://redis.io/docs/latest/develop/use-cases/streaming/",
+    "title": "Redis streaming and consumer groups",
+    "publisher": "Redis documentation",
+    "source_kind": "official_docs"
+  },
+  {
+    "url": "https://redis.io/docs/latest/develop/clients/jedis/",
+    "title": "Jedis: a Java client for Redis",
+    "publisher": "Redis documentation",
+    "source_kind": "official_docs"
+  },
+  {
+    "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/",
+    "title": "Redis persistence",
+    "publisher": "Redis documentation",
+    "source_kind": "official_docs"
   }
 ]

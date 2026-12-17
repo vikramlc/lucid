@@ -1,6 +1,6 @@
 # Lucid Local: first working slice
 
-This is the new local application. The existing GitHub Pages site remains the public archive. The first journey covers a goal such as **“Build reliable APIs with retries and idempotency”**. The source catalog contains three approved engineering articles, and the database also imports the five existing Lucid research articles as source previews.
+This is the new local application. The existing GitHub Pages site remains the public archive. The first journeys cover goals such as **“Build reliable APIs with retries and idempotency”** and **“Learn about Redis”**. The source catalog contains three approved engineering articles and five Redis documentation pages. The database also imports the five existing Lucid research articles as source previews.
 
 ## Start
 
@@ -28,7 +28,7 @@ The `lucid_pg` Docker volume keeps workspaces, source passages, briefs, saves an
 
 The model runs on the host; Docker reaches it through `host.docker.internal`. Set `LUCID_OLLAMA_MODEL=off` to use source-only mode, or choose another installed model with `LUCID_OLLAMA_MODEL=<name>`. Generation has a three-minute timeout and is limited to the highest ranked fetched document per refresh. The previously installed 27B model exceeded that timeout on the development Mac, so the default is the smaller 4B model. Source previews remain available if inference fails.
 
-Articles are fetched only from approved HTTPS hosts and canonical URLs. The first catalog entries are Stripe Engineering, Amazon Builders' Library, and GitHub Engineering. Add a source after confirming public access and an acceptable feed or page policy; the current code does not offer unrestricted web search. Source fetches have time and size limits. The existing archive is imported from `content/articles` during API startup. A future release should add source-specific policies, scheduled feed discovery and data migrations before public hosting.
+Articles are fetched only from approved HTTPS hosts and canonical URLs. The catalog includes Stripe Engineering, Amazon Builders' Library, GitHub Engineering, and official Redis documentation covering data types, Spring caching, streaming, Java clients, and persistence. Add a source after confirming public access and an acceptable feed or page policy; the current code does not offer unrestricted web search. Source fetches have time and size limits. The existing archive is imported from `content/articles` during API startup. A future release should add source-specific policies, scheduled feed discovery and data migrations before public hosting.
 
 ## Checks
 
@@ -38,7 +38,7 @@ npm run build --prefix apps/web
 docker compose exec -T api python -m unittest discover -s /app/tests -p 'test_*.py' -v
 ```
 
-For an end-to-end check, create a goal in the browser, wait for its refresh to finish, open a Stripe or Amazon source preview, save it, then try the retry safety lab. An enabled local model may take a few minutes, depending on hardware. If the model produces invalid output, the source preview remains available and the job reports the failure.
+For an end-to-end check, create a goal in the browser, wait for its refresh to finish, open a source preview, save it, then try the retry safety lab. An enabled local model may take a few minutes, depending on hardware. If the model produces invalid output, the source preview remains available and the job reports the failure. When a goal has no strong match, the desk explains the catalog gap and offers a way to adjust the goal.
 
 ## Current limitations
 

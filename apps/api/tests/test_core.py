@@ -10,6 +10,7 @@ class LocalCoreTests(unittest.TestCase):
         for url in ['http://stripe.com/blog/idempotency','https://localhost/private','https://127.0.0.1/','https://stripe.com.evil.example/','https://user@stripe.com/blog','https://stripe.com:8443/blog','file:///etc/passwd']:
             with self.subTest(url=url),self.assertRaises(ValueError):clean_url(url)
         self.assertEqual(clean_url('https://stripe.com/blog/idempotency?tracking=1'),'https://stripe.com/blog/idempotency')
+        self.assertEqual(clean_url('https://redis.io/docs/latest/develop/data-types/'),'https://redis.io/docs/latest/develop/data-types/')
     def test_reliability_goal_ranks_relevant_engineering_sources(self):
         w=Workspace(goal='Build reliable APIs with retries',role='Backend engineer',context='Python')
         stripe=Document(title='Designing robust APIs with idempotency',canonical_url='https://stripe.com/blog/idempotency',publisher='Stripe Engineering',passages=[])
@@ -19,6 +20,11 @@ class LocalCoreTests(unittest.TestCase):
         w=Workspace(goal='Pipeline data ingestion',context='')
         d=Document(title='A systems article',canonical_url='https://stripe.com/anything',publisher='Source',passages=[Passage(position=0,heading='Data ingestion',body='A pipeline can replay inputs.',anchor='')])
         self.assertGreater(score(w,d),0)
+    def test_goal_topic_outweighs_stack_context(self):
+        w=Workspace(goal='Learn about Redis',role='Backend engineer',context='Java Spring Boot Kafka PostgreSQL')
+        redis=Document(title='Redis data types',canonical_url='https://redis.io/docs/latest/develop/data-types/',publisher='Redis',passages=[])
+        java=Document(title='Java application design',canonical_url='https://example.test/java',publisher='Archive',passages=[])
+        self.assertGreater(score(w,redis),score(w,java))
     def test_weak_keyword_overlap_is_not_presented_as_recommendation(self):
         engine=create_engine('sqlite:///:memory:')
         Base.metadata.create_all(engine)

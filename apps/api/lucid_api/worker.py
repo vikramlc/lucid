@@ -10,11 +10,12 @@ STOPWORDS={'the','and','for','with','that','this','from','have','want','using','
 def words(text): return set(re.findall(r'[a-z][a-z0-9]+',text.lower()))-STOPWORDS
 def score(workspace,document):
     query=words(' '.join((workspace.goal or '',workspace.context or '',workspace.role or '')))
+    goal_terms=words(workspace.goal or '')
     if query & {'reliable','reliability','retry','retried','api','apis'}: query |= {'retry','retries','timeouts','idempotency','robust','api','apis'}
     if query & {'data','pipeline','pipelines'}: query |= {'data','pipeline','pipelines','retrieval'}
     title=words(document.title)
     body=set().union(*(words(p.heading+' '+p.body[:600]) for p in document.passages[:12])) if document.passages else set()
-    return 4*len(query&title)+len(query&body)
+    return 4*len(query&title)+5*len(goal_terms&title)+len(query&body)
 def choose(db,workspace):
     docs=list(db.scalars(select(Document).where(Document.status!='retired').order_by(Document.published_at.desc())))
     return sorted((d for d in docs if score(workspace,d)>=3),key=lambda d:(score(workspace,d),d.published_at),reverse=True)[:8]
@@ -30,6 +31,8 @@ def source_only(db,workspace,document):
 def generate(db,workspace,document):
     """AI is optional. A failure leaves the useful source-only state intact."""
     if not os.getenv('OLLAMA_MODEL') or os.getenv('OLLAMA_MODEL')=='off':return
+    existing=db.scalar(select(Brief).where(Brief.workspace_id==workspace.id,Brief.document_id==document.id))
+    if existing and existing.status=='ai_draft':return
     passages=list(db.scalars(select(Passage).where(Passage.document_id==document.id).order_by(Passage.position)))
     if not passages:return
     context='\n'.join(f'[{p.id}] {p.heading}: {p.body[:1100]}' for p in passages[:12])
@@ -58,7 +61,8 @@ def work_once():
         if not job:return False
         try:
             workspace=db.get(Workspace,job.workspace_id)
-            catalogued=list(db.scalars(select(Document).where(Document.status=='catalogued').limit(4)))
+            catalogued=list(db.scalars(select(Document).where(Document.status=='catalogued')))
+            catalogued=sorted(catalogued,key=lambda d:score(workspace,d),reverse=True)[:5]
             for document in catalogued:
                 db.refresh(job)
                 if job.status=='cancelled':return True
@@ -67,7 +71,7 @@ def work_once():
                 except Exception as exc:
                     document.status='unavailable';db.commit()
             candidates=choose(db,workspace)
-            for document in candidates[:4]:
+            for document in candidates:
                 db.refresh(job)
                 if job.status=='cancelled':return True
                 source_only(db,workspace,document)

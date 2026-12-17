@@ -10,7 +10,7 @@ from .db import Document, Passage
 
 CATALOG = Path('/app/data/sources.json')
 LEGACY = Path('/app/legacy')
-ALLOWED = {'stripe.com','aws.amazon.com','builder.aws.com','blog.cloudflare.com','github.blog','blog.github.com'}
+ALLOWED = {'stripe.com','aws.amazon.com','builder.aws.com','blog.cloudflare.com','github.blog','blog.github.com','redis.io'}
 MAX_BYTES = 2_000_000
 
 def clean_url(url):
@@ -22,14 +22,17 @@ def clean_url(url):
 def seed(db):
     rows=json.loads(CATALOG.read_text())
     active_urls={clean_url(item['url']) for item in rows}
-    for old in db.scalars(select(Document).where(Document.source_kind=='engineering_blog')):
+    for old in db.scalars(select(Document).where(Document.source_kind.in_(['engineering_blog','official_docs']))):
         if old.canonical_url not in active_urls: old.status='retired'
     for item in rows:
         url=clean_url(item['url'])
         existing=db.scalar(select(Document).where(Document.canonical_url==url))
-        if existing and existing.status=='retired': existing.status='available' if existing.fetched_at else 'catalogued'
+        if existing:
+            existing.title=item['title'];existing.publisher=item['publisher'];existing.published_at=item.get('published_at','')
+            existing.source_kind=item.get('source_kind','engineering_blog')
+            if existing.status=='retired': existing.status='available' if existing.fetched_at else 'catalogued'
         if not existing:
-            db.add(Document(canonical_url=url,title=item['title'],publisher=item['publisher'],published_at=item.get('published_at','')))
+            db.add(Document(canonical_url=url,title=item['title'],publisher=item['publisher'],published_at=item.get('published_at',''),source_kind=item.get('source_kind','engineering_blog')))
     for path in sorted((LEGACY/'articles').glob('*.json')):
         a=json.loads(path.read_text()); source=a.get('source',{}); url=source.get('url','')
         if not url or db.scalar(select(Document).where(Document.canonical_url==url)): continue
