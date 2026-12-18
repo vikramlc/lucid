@@ -1,0 +1,66 @@
+{
+  "source_url": "https://redis.io/docs/latest/integrate/spring-framework-cache/cache/",
+  "headline": "Redis caching in Spring Boot, from the first miss to a safe update",
+  "dek": "Follow one book lookup through Spring's cache abstraction, then configure expiry, serialization, updates, and a few checks that show whether the cache is doing what you expect.",
+  "concept": "This guide covers one specific Redis use case: using Redis as the cache behind a Spring service method. Imagine that findBook(isbn) normally reads a book from PostgreSQL. With Spring's cache abstraction, the method can reuse a previously returned result for the same ISBN. The first call still does the database work; a later call with the same cache key can return the stored value without running the method again. That pattern is called cache-aside. Redis is the place Spring stores the cache entry, while PostgreSQL remains the system that the method reads on a miss. This does not make the database query faster, and it does not explain every Redis feature. It makes repeated lookups cheaper when they can safely reuse a result. To use it well, you must decide what identifies an entry, how long it can live, how a Java value is serialized, and what happens when the underlying book changes.",
+  "mechanism": "Start with Spring Boot's Redis starter and set spring.cache.type=redis. The official guide says Spring then creates a RedisCacheManager. Annotating BookService.findBook with @Cacheable(cacheNames = \"books\", key = \"#isbn\") tells Spring to look up the result by ISBN before it calls the method. On a hit, Spring returns the cached value. On a miss, it calls findBook, stores the result, and returns it. The basic key has the form <cache-name>::<key>, so ISBN 1 in the books cache is books::1. The guide then shows an explicit RedisCacheManager bean to set a default ten-minute lifetime, add a myapp: prefix, and give the books cache a one-minute lifetime with JSON serialization. With that configuration the key is myapp:books::1 and its lifetime is 60 seconds. Serialization matters: the default cache setup stores String and byte[] values, so a method returning a Book needs a configured serializer. The guide uses a typed JacksonJsonRedisSerializer and warns that a generic serializer can return a map instead of a final Java record. The source also separates two write paths: @CachePut updates a cached entry when its method runs; @CacheEvict removes an entry. An ApplicationRunner can preload entries before the first read.",
+  "worked_example": "Suppose BookService.findBook(\"1\") loads a Book from PostgreSQL. On the first read there is no matching Redis entry, so Spring runs the method and stores the returned book. Under the guide's configured cache manager, the entry is myapp:books::1, the value is readable JSON, and the books cache expires it after one minute. Call findBook(\"1\") again before expiry: Spring finds the key and returns the cached book without running the database-loading method. Call it after expiry: the lookup misses and the method runs again. Now change that book through an update method. The guide's @CachePut example runs the update and refreshes the entry; its @CacheEvict example removes an entry on deletion. If you change PostgreSQL through some other path without updating or evicting the cache, a previous value may remain until it expires. This last case is a consequence of the cache-aside flow, so test it for your own write paths. No performance percentage follows from the guide: the benefit depends on your workload and how often keys are reused.",
+  "implementation_steps": [
+    "Set up Spring Boot with its Redis starter and a working Redis connection, then set spring.cache.type=redis. The source confirms that this setting creates a RedisCacheManager with the starter; it does not provide every connection or deployment setting, so follow your Spring Boot environment for those details.",
+    "Place @Cacheable(cacheNames = \"books\", key = \"#isbn\") on the service method that reads by ISBN. Keep the underlying loadBookFromDatabase call inside that method. This gives you a clear miss path and a cache key derived from the method argument.",
+    "Begin with the default key books::1 for ISBN 1. If you need an application namespace, define the RedisCacheManager bean shown in the source and use prefixCacheNameWith(\"myapp:\"). The configured key becomes myapp:books::1; do not mix the two key forms when checking behavior.",
+    "Configure entry lifetimes and values deliberately. The source example uses a ten-minute default TTL, overrides the books cache to one minute, and uses a typed JacksonJsonRedisSerializer for Book values. Without an appropriate serializer, the default cache configuration cannot store an arbitrary Book result.",
+    "Handle writes through the cache abstraction too. Use the source's @CachePut pattern for an update method that should run and refresh a cached value. Use its @CacheEvict pattern when a deletion should remove an entry. Review other write paths so they do not leave an old cached result behind.",
+    "If your app needs a warm cache, the source shows an ApplicationRunner that inserts entries at startup. Treat this as an optional pattern: loading all books may be inappropriate for a large catalog, so choose what to preload based on your actual access pattern."
+  ],
+  "verification_steps": [
+    "Call the same findBook method twice with the same ISBN while the entry is valid. Instrument the database-loading method in a local test: it should run on the first miss and be skipped on the second hit. This is an illustrative check based on the documented hit/miss flow.",
+    "Compare the key you actually configured with the one you inspect. The basic example uses books::1; the configured prefix example uses myapp:books::1. For the latter, the source says the books entry lasts 60 seconds.",
+    "Use a Book return value rather than a String to exercise serialization. The source's configured example stores readable JSON; a default setup without a serializer should not be treated as proof that complex values work.",
+    "Run an update and a deletion through the annotated methods, then read the same ISBN again. Check that @CachePut refreshed the entry and @CacheEvict removed it, matching the two behaviors shown in the source."
+  ],
+  "limitations": [
+    "Caching only helps a repeated lookup when the key can reuse a result. The first miss still executes the underlying method, and an expired entry makes a later call miss again.",
+    "The default configuration handles String and byte[] values; an arbitrary Book result needs an explicit serializer. The guide recommends a typed JacksonJsonRedisSerializer for each cache in its example.",
+    "A generic JSON serializer can turn a final Java record into a map and lead to ClassCastException. Check the returned type in your actual Spring and serializer setup rather than assuming every Java type round-trips the same way.",
+    "TTL and cache invalidation are application choices. If a write happens outside the annotated update or eviction path, the cached result can lag behind PostgreSQL until it expires. The guide shows the mechanics, but your freshness requirement determines the right policy."
+  ],
+  "quiz": {
+    "question": "A call to findBook(\"1\") is a cache hit. What happens to the method that reads PostgreSQL, and what must you consider if that book was just updated elsewhere?",
+    "answer": "Spring returns the stored entry and does not run the database-loading method. If the book changed through another path, the cache may still contain an older value until its TTL expires or that path updates or evicts the entry."
+  },
+  "claims": [
+    {
+      "claim": "Spring's cache abstraction reuses a previous result for the same method arguments and runs the method on a miss.",
+      "passage_position": 1,
+      "caveat": "This describes the cache-aside behavior of the annotated method; it does not guarantee a hit for different keys or after expiry."
+    },
+    {
+      "claim": "With the guide's custom manager, findBook(\"1\") is stored as myapp:books::1 for 60 seconds.",
+      "passage_position": 6,
+      "caveat": "The prefixed key and 60-second lifetime depend on using that specific RedisCacheManager configuration."
+    },
+    {
+      "claim": "The default cache setup cannot store an arbitrary Book value without a serializer.",
+      "passage_position": 4,
+      "caveat": "The documented default handles String and byte[]; configured serializers can support other return types."
+    },
+    {
+      "claim": "The guide uses @CachePut to update an entry and @CacheEvict to remove one.",
+      "passage_position": 8,
+      "caveat": "Your own write paths must invoke the appropriate annotated methods; the guide does not make unrelated database writes update the cache automatically."
+    }
+  ],
+  "source_code": [
+    {
+      "heading": "Get started",
+      "language": "java",
+      "code": "@Service\npublic class BookService {\n    @Cacheable(cacheNames = \"books\", key = \"#isbn\")\n    public Book findBook(String isbn) {\n        return loadBookFromDatabase(isbn); // runs only on a cache miss\n    }\n}"
+    },
+    {
+      "heading": "Update and evict entries",
+      "language": "java",
+      "code": "@CachePut(cacheNames = \"books\", key = \"#book.isbn\")\npublic Book updateBook(Book book) {\n    return saveBookToDatabase(book);\n}\n\n@CacheEvict(cacheNames = \"books\", key = \"#isbn\")\npublic void deleteBook(String isbn) {\n    deleteBookFromDatabase(isbn);\n}"
+    }
+  ]
+}

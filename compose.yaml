@@ -1,0 +1,51 @@
+name: lucid-local
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: lucid
+      POSTGRES_PASSWORD: lucid
+      POSTGRES_DB: lucid
+    volumes:
+      - lucid_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lucid -d lucid"]
+      interval: 3s
+      retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://lucid:lucid@db/lucid
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: ${LUCID_OLLAMA_MODEL:-qwen3:4b}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:8015:8000
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: python -m lucid_api.worker
+    environment:
+      DATABASE_URL: postgresql+psycopg://lucid:lucid@db/lucid
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: ${LUCID_OLLAMA_MODEL:-qwen3:4b}
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    depends_on:
+      - api
+    ports:
+      - 127.0.0.1:3005:3000
+volumes:
+  lucid_pg:

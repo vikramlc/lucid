@@ -31,3 +31,20 @@ jobs:
       - run: python -m site_builder.build
       - run: npm ci --ignore-scripts
       - run: npm test
+
+  local-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: pip install -r apps/api/requirements.txt
+      - run: PYTHONPATH=apps/api python -m unittest discover -s apps/api/tests -p 'test_*.py' -v
+      - run: npm ci --prefix apps/web
+      - run: npm run build --prefix apps/web
